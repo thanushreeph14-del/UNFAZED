@@ -1,0 +1,12 @@
+node_modules/
+**/node_modules/
+.env
+.env.*
+!.env.example
+dist/
+build/
+.git/
+*.log
+.vscode/
+.DS_Store
+Thumbs.db
