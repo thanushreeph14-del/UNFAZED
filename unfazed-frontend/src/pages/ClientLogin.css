@@ -207,6 +207,22 @@
     margin-bottom: 18px;
 }
 
+.client-login-forgot {
+    margin: -7px 0 18px;
+    text-align: right;
+    font-size: 12px;
+}
+
+.client-login-forgot a {
+    color: #d6ad63;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.client-login-forgot a:hover {
+    text-decoration: underline;
+}
+
 .client-login-submit {
     width: 100%;
     min-height: 53px;

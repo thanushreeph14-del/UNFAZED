@@ -31,7 +31,6 @@ function Register() {
         try {
             const data = await registerTherapist(formData);
 
-            localStorage.setItem("unfazedToken", data.token);
             localStorage.setItem(
                 "unfazedTherapist",
                 JSON.stringify(data.therapist)

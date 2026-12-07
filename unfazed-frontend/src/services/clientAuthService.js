@@ -1,10 +1,12 @@
 
 import API_URL from "./api";
+import { setAccessToken } from "./authSession";
 
 // Client Registration
 export const registerClient = async (token, password) => {
     const response = await fetch(`${API_URL}/client-auth/register`, {
         method: "POST",
+        credentials: "include",
         headers: {
             "Content-Type": "application/json"
         },
@@ -29,6 +31,7 @@ export const registerClient = async (token, password) => {
 export const loginClient = async (email, password) => {
     const response = await fetch(`${API_URL}/client-auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: {
             "Content-Type": "application/json"
         },
@@ -46,5 +49,6 @@ export const loginClient = async (email, password) => {
         );
     }
 
+    setAccessToken("client", data.token, data.expiresIn);
     return data;
 };

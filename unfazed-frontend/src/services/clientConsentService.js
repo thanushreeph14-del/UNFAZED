@@ -1,22 +1,13 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 // Get client consent information
 export const getConsentInformation = async () => {
-    const token = localStorage.getItem("unfazedClientToken");
-
-    if (!token) {
-        throw new Error("Please log in to view your consent information");
-    }
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "client",
         `${API_URL}/client-portal/consent`,
-        {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        }
+        { method: "GET" }
     );
 
     const data = await response.json();
@@ -32,20 +23,12 @@ export const getConsentInformation = async () => {
 
 // Accept client consent
 export const acceptConsent = async (consentTextVersion) => {
-    const token = localStorage.getItem("unfazedClientToken");
-
-    if (!token) {
-        throw new Error("Please log in to accept consent");
-    }
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "client",
         `${API_URL}/client-portal/consent/accept`,
         {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`
-            },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 agreed: true,
                 consentTextVersion
@@ -66,20 +49,10 @@ export const acceptConsent = async (consentTextVersion) => {
 
 // Withdraw client consent
 export const withdrawConsent = async () => {
-    const token = localStorage.getItem("unfazedClientToken");
-
-    if (!token) {
-        throw new Error("Please log in to withdraw consent");
-    }
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "client",
         `${API_URL}/client-portal/consent/withdraw`,
-        {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        }
+        { method: "POST" }
     );
 
     const data = await response.json();

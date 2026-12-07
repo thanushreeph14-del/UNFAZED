@@ -35,10 +35,8 @@ function Clients() {
 
     const loadClients = async () => {
         try {
-            setLoading(true);
-            setError("");
-
             const data = await getMyClients();
+            setError("");
             setClients(data || []);
 
         } catch (err) {
@@ -49,7 +47,15 @@ function Clients() {
         }
     };
 
+    const refreshClients = () => {
+        setLoading(true);
+        setError("");
+        loadClients();
+    };
+
     useEffect(() => {
+        // This effect initializes state from asynchronous API results.
+        // oxlint-disable-next-line react/set-state-in-effect
         loadClients();
     }, []);
 
@@ -167,7 +173,7 @@ function Clients() {
                     <p>Manage and organize your therapy clients.</p>
                 </div>
 
-                <button className="refresh-btn" onClick={loadClients}>
+                <button className="refresh-btn" onClick={refreshClients}>
                     <RefreshCw size={17} />
                     Refresh
                 </button>
@@ -202,7 +208,14 @@ function Clients() {
 
             {/* MESSAGES */}
             {error && (
-                <div className="client-error">{error}</div>
+                <div className="client-error">
+                    {error}
+                    {error.includes("plan allows") && (
+                        <Link to="/subscription" className="client-limit-upgrade-link">
+                            View subscription plans
+                        </Link>
+                    )}
+                </div>
             )}
 
             {success && (

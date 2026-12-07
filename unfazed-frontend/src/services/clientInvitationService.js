@@ -1,14 +1,12 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 export const createClientInvitation = async (clientId) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/client-invitations`, {
+    const response = await authenticatedFetch("therapist", `${API_URL}/client-invitations`, {
         method: "POST",
         headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
+            "Content-Type": "application/json"
         },
         body: JSON.stringify({ clientId })
     });

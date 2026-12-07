@@ -1,16 +1,14 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 // Get all appointments
 export const getAppointments = async () => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/appointments`, {
-        method: "GET",
-        headers: {
-            Authorization: `Bearer ${token}`
-        }
-    });
+    const response = await authenticatedFetch(
+        "therapist",
+        `${API_URL}/appointments`,
+        { method: "GET" }
+    );
 
     const data = await response.json();
 
@@ -23,13 +21,10 @@ export const getAppointments = async () => {
 
 // Create appointment
 export const createAppointment = async (appointmentData) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/appointments`, {
+    const response = await authenticatedFetch("therapist", `${API_URL}/appointments`, {
         method: "POST",
         headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
+            "Content-Type": "application/json"
         },
         body: JSON.stringify(appointmentData)
     });
@@ -45,13 +40,10 @@ export const createAppointment = async (appointmentData) => {
 
 // Update appointment status
 export const updateAppointmentStatus = async (id, status) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/appointments/${id}/status`, {
+    const response = await authenticatedFetch("therapist", `${API_URL}/appointments/${id}/status`, {
         method: "PATCH",
         headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
+            "Content-Type": "application/json"
         },
         body: JSON.stringify({ status })
     });

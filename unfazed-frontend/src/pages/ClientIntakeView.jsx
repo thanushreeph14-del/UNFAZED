@@ -6,7 +6,6 @@ import {
     ArrowLeft,
     ClipboardList,
     Heart,
-    UserRound,
     Phone,
     CalendarDays,
     FileText

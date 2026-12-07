@@ -46,8 +46,8 @@ function Packages() {
 
     const fetchPackages = async () => {
         try {
-            setLoading(true);
             const data = await getMyPackages();
+            setError("");
             setPackages(data.packages || []);
         } catch (err) {
             setError(err.message || "Unable to load packages");
@@ -57,6 +57,8 @@ function Packages() {
     };
 
     useEffect(() => {
+        // This effect initializes state from asynchronous API results.
+        // oxlint-disable-next-line react/set-state-in-effect
         fetchPackages();
     }, []);
 

@@ -3,10 +3,21 @@ const express = require("express");
 const mongoose = require("mongoose");
 const dotenv = require("dotenv");
 const cors = require("cors");
+const http = require("http");
+const {
+    getAllowedOrigins,
+    isAllowedOrigin
+} = require("./config/cors");
+const { validateRuntimeEnvironment } = require("./config/validateEnvironment");
+const { getTrustedProxyAddresses } = require("./config/proxyTrust");
+const { initializeRateLimiters } = require("./middleware/rateLimiters");
 
 dotenv.config();
+validateRuntimeEnvironment();
 
 const app = express();
+const allowedOrigins = getAllowedOrigins();
+app.set("trust proxy", getTrustedProxyAddresses());
 
 // ==========================================
 // IMPORT ALL ROUTES
@@ -28,6 +39,19 @@ const razorpayRoutes = require("./routes/razorpayRoutes");
 const razorpayWebhookRoutes = require("./routes/razorpayWebhookRoutes");
 const invoiceRoutes = require("./routes/invoiceRoutes");
 const availabilityRoutes = require("./routes/availabilityRoutes");
+const sessionNoteRoutes = require("./routes/sessionNoteRoutes");
+const subscriptionRoutes = require("./routes/subscriptionRoutes");
+const analyticsRoutes = require("./routes/analyticsRoutes");
+const messageRoutes = require("./routes/messageRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const { initializeSocketServer } = require("./services/socketService");
+const {
+    startSessionReminderScheduler,
+    validateNotificationSchedulerConfig
+} = require("./services/notificationScheduler");
+if (process.env.DISABLE_SESSION_REMINDER_SCHEDULER !== "true") {
+    validateNotificationSchedulerConfig();
+}
 
 // CLIENT PACKAGE PURCHASE ROUTES
 const clientPackagePurchaseRoutes = require(
@@ -38,7 +62,13 @@ const clientPackagePurchaseRoutes = require(
 // GLOBAL MIDDLEWARE
 // ==========================================
 
-app.use(cors());
+app.disable("x-powered-by");
+app.use(cors({
+    origin: (origin, callback) => {
+        callback(null, isAllowedOrigin(origin, allowedOrigins));
+    },
+    credentials: true
+}));
 
 app.use(
     express.json({
@@ -56,6 +86,17 @@ app.get("/", (req, res) => {
     res.status(200).json({
         success: true,
         message: "UNFAZED Backend Server is Running!"
+    });
+});
+
+app.get("/api/health", (req, res) => {
+    res.status(200).json({
+        success: true,
+        status: "ok",
+        database:
+            mongoose.connection.readyState === 1
+                ? "connected"
+                : "disconnected"
     });
 });
 
@@ -79,6 +120,11 @@ app.use("/api/therapist-consent", therapistConsentRoutes);
 // ==========================================
 
 app.use("/api/availability", availabilityRoutes);
+app.use("/api/session-notes", sessionNoteRoutes);
+app.use("/api/subscription", subscriptionRoutes);
+app.use("/api/analytics", analyticsRoutes);
+app.use("/api/messages", messageRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // ==========================================
 // CLIENT MANAGEMENT ROUTES
@@ -125,21 +171,30 @@ app.use("/api/invoices", invoiceRoutes);
 // ==========================================
 
 const PORT = process.env.PORT || 5000;
+const httpServer = http.createServer(app);
+initializeSocketServer(httpServer, allowedOrigins);
 
-mongoose
-    .connect(process.env.MONGO_URI)
+initializeRateLimiters()
+    .then(() => mongoose.connect(process.env.MONGO_URI))
     .then(() => {
         console.log("MongoDB Connected Successfully!");
 
-        app.listen(PORT, () => {
+        httpServer.listen(PORT, () => {
             console.log(
                 `UNFAZED Server running on port ${PORT}`
             );
+            if (process.env.DISABLE_SESSION_REMINDER_SCHEDULER !== "true") {
+                startSessionReminderScheduler();
+            }
         });
     })
     .catch((error) => {
         console.error(
-            "MongoDB Connection Failed:",
-            error.message
+            "Server startup failed:",
+            {
+                name: error.name,
+                code: error.code || "UNKNOWN"
+            }
         );
+        process.exit(1);
     });

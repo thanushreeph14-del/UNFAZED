@@ -1,28 +1,16 @@
 
 import API_URL from "./api";
-
-// Get therapist authentication token
-const getToken = () => {
-    const token = localStorage.getItem("unfazedToken");
-
-    if (!token) {
-        throw new Error("Please log in to continue");
-    }
-
-    return token;
-};
+import { authenticatedFetch } from "./authSession";
 
 // Common API request function
 const packageRequest = async (endpoint, options = {}) => {
-    const token = getToken();
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "therapist",
         `${API_URL}/packages${endpoint}`,
         {
             ...options,
             headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
                 ...options.headers
             }
         }

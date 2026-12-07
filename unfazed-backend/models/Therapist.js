@@ -31,9 +31,42 @@ const therapistSchema = new mongoose.Schema(
             trim: true
         },
 
+        isActive: {
+            type: Boolean,
+            default: true
+        },
+
+        isPublished: {
+            type: Boolean,
+            default: false
+        },
+
+        profileImage: {
+            type: String,
+            default: "",
+            trim: true,
+            maxlength: 2048
+        },
+
+        publicEmail: {
+            type: String,
+            default: "",
+            lowercase: true,
+            trim: true,
+            maxlength: 254
+        },
+
+        publicPhone: {
+            type: String,
+            default: "",
+            trim: true,
+            maxlength: 32
+        },
+
         bio: {
             type: String,
-            default: ""
+            default: "",
+            maxlength: 2000
         },
 
         specializations: {
@@ -44,6 +77,28 @@ const therapistSchema = new mongoose.Schema(
         languages: {
             type: [String],
             default: []
+        },
+
+        notificationPreferences: {
+            emailEnabled: {
+                type: Boolean,
+                default: false
+            },
+            whatsappEnabled: {
+                type: Boolean,
+                default: false
+            },
+            reminderHours: {
+                type: [Number],
+                enum: [1, 24],
+                default: [24, 1]
+            },
+            timeZone: {
+                type: String,
+                default: "UTC",
+                trim: true,
+                maxlength: 100
+            }
         }
     },
     {

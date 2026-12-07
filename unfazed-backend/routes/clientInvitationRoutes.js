@@ -7,11 +7,16 @@ const {
 } = require("../controllers/clientInvitationController");
 
 const authMiddleware = require("../middleware/authMiddleware");
+const { middlewareFor } = require("../middleware/rateLimiters");
 
 // Therapist: Generate invitation
 router.post("/", authMiddleware, createInvitation);
 
 // Client: Verify invitation (public route)
-router.get("/verify/:token", verifyInvitation);
+router.get(
+    "/verify/:token",
+    middlewareFor("invitationVerification"),
+    verifyInvitation
+);
 
 module.exports = router;

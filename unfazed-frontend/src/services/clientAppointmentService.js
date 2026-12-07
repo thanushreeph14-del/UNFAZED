@@ -1,17 +1,14 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 // Get logged-in client's appointments
 export const getClientAppointments = async () => {
-    const token = localStorage.getItem("unfazedClientToken");
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "client",
         `${API_URL}/client-portal/appointments`,
         {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
+            method: "GET"
         }
     );
 

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import API_URL from "../services/api";
+import { authenticatedFetch } from "../services/authSession";
 
 import {
     createPackagePurchase
@@ -52,20 +53,10 @@ function ClientPackages() {
     useEffect(() => {
         const fetchPackages = async () => {
             try {
-                const token = localStorage.getItem("unfazedClientToken");
-
-                if (!token) {
-                    throw new Error("Please log in to view packages");
-                }
-
-                const response = await fetch(
+                const response = await authenticatedFetch(
+                    "client",
                     `${API_URL}/client-portal/packages`,
-                    {
-                        method: "GET",
-                        headers: {
-                            Authorization: `Bearer ${token}`
-                        }
-                    }
+                    { method: "GET" }
                 );
 
                 const data = await response.json();
@@ -93,12 +84,6 @@ function ClientPackages() {
         try {
             setError("");
             setSuccess("");
-
-            const token = localStorage.getItem("unfazedClientToken");
-
-            if (!token) {
-                throw new Error("Please log in before purchasing a package");
-            }
 
             if (!razorpayKeyId) {
                 throw new Error(
@@ -131,13 +116,13 @@ function ClientPackages() {
             }
 
             // STEP 3: CREATE RAZORPAY ORDER
-            const orderResponse = await fetch(
+            const orderResponse = await authenticatedFetch(
+                "client",
                 `${API_URL}/razorpay/create-order`,
                 {
                     method: "POST",
                     headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`
+                        "Content-Type": "application/json"
                     },
                     body: JSON.stringify({
                         purchaseId
@@ -219,13 +204,13 @@ function ClientPackages() {
                 // STEP 6: VERIFY PAYMENT ON BACKEND
                 handler: async (paymentResponse) => {
                     try {
-                        const verifyResponse = await fetch(
+                        const verifyResponse = await authenticatedFetch(
+                            "client",
                             `${API_URL}/razorpay/verify-payment`,
                             {
                                 method: "POST",
                                 headers: {
-                                    "Content-Type": "application/json",
-                                    Authorization: `Bearer ${token}`
+                                    "Content-Type": "application/json"
                                 },
                                 body: JSON.stringify({
                                     purchaseId,

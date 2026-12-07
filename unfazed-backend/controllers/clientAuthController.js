@@ -1,10 +1,19 @@
 
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
 
+const Client = require("../models/Client");
 const ClientAccount = require("../models/ClientAccount");
 const ClientInvitation = require("../models/ClientInvitation");
+const {
+    notifyInvitationAccepted
+} = require("../services/notificationService");
+const {
+    cookieNames,
+    readCookie,
+    revokeRefreshToken,
+    createLoginSession
+} = require("../services/authSessionService");
 
 // CLIENT REGISTRATION
 const registerClient = async (req, res) => {
@@ -46,7 +55,7 @@ const registerClient = async (req, res) => {
 
         if (existingAccount) {
             return res.status(409).json({
-                message: "A client account already exists"
+                message: "Unable to complete registration with the provided details"
             });
         }
 
@@ -72,7 +81,7 @@ const registerClient = async (req, res) => {
                     acceptedAt: new Date()
                 }
             },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!acceptedInvitation) {
@@ -83,12 +92,17 @@ const registerClient = async (req, res) => {
             });
         }
 
+        await notifyInvitationAccepted(acceptedInvitation);
+
         res.status(201).json({
             message: "Client account created successfully. You can now log in."
         });
 
     } catch (error) {
-        console.error("Client Registration Error:", error);
+        console.error("Client Registration Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to register client"
@@ -123,26 +137,38 @@ const loginClient = async (req, res) => {
             account.passwordHash
         );
 
-        if (!passwordMatch) {
+        const activeClient = passwordMatch
+            ? await Client.exists({
+                _id: account.client,
+                therapist: account.therapist,
+                status: "active"
+            })
+            : false;
+
+        if (!passwordMatch || !activeClient) {
             return res.status(401).json({
                 message: "Invalid email or password"
             });
         }
 
-        const clientToken = jwt.sign(
-            {
-                clientAccountId: account._id,
-                clientId: account.client,
-                therapistId: account.therapist,
-                role: "client"
-            },
-            process.env.JWT_SECRET,
-            { expiresIn: "7d" }
+        const previousRefresh = readCookie(
+            req,
+            cookieNames("client").refresh
         );
+        if (previousRefresh) {
+            await revokeRefreshToken("client", previousRefresh);
+        }
+        const access = await createLoginSession(res, {
+            role: "client",
+            accountId: account._id,
+            clientId: account.client,
+            therapistId: account.therapist
+        });
 
         res.status(200).json({
             message: "Client login successful",
-            token: clientToken,
+            token: access.token,
+            expiresIn: access.expiresIn,
             client: {
                 id: account.client,
                 email: account.email
@@ -150,7 +176,10 @@ const loginClient = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Client Login Error:", error);
+        console.error("Client Login Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to log in"

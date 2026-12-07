@@ -1,11 +1,12 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { loginTherapist } from "../services/authService";
-import { Mail, Lock, ArrowRight } from "lucide-react";
+import { Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react";
 
 function Login() {
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [formData, setFormData] = useState({
         email: "",
@@ -14,6 +15,7 @@ function Login() {
 
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const handleChange = (e) => {
         setFormData({
@@ -30,13 +32,14 @@ function Login() {
         try {
             const data = await loginTherapist(formData);
 
-            localStorage.setItem("unfazedToken", data.token);
             localStorage.setItem(
                 "unfazedTherapist",
                 JSON.stringify(data.therapist)
             );
 
-            navigate("/dashboard");
+            // Replace login history after successful login
+            navigate("/dashboard", { replace: true });
+
         } catch (err) {
             setError(err.message);
         } finally {
@@ -59,7 +62,14 @@ function Login() {
                 </div>
 
                 <form onSubmit={handleSubmit}>
+                    {location.state?.logoutNotice && (
+                        <p className="auth-error" role="status">
+                            {location.state.logoutNotice}
+                        </p>
+                    )}
+
                     <label>Email Address</label>
+
                     <div className="input-group">
                         <Mail size={19} />
                         <input
@@ -73,19 +83,51 @@ function Login() {
                     </div>
 
                     <label>Password</label>
-                    <div className="input-group">
+
+                    <div className="input-group password-input-group">
                         <Lock size={19} />
+
                         <input
-                            type="password"
+                            type={showPassword ? "text" : "password"}
                             name="password"
                             placeholder="Enter your password"
                             value={formData.password}
                             onChange={handleChange}
                             required
                         />
+
+                        <button
+                            type="button"
+                            className="password-toggle"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={
+                                showPassword
+                                    ? "Hide password"
+                                    : "Show password"
+                            }
+                            title={
+                                showPassword
+                                    ? "Hide password"
+                                    : "Show password"
+                            }
+                        >
+                            {showPassword ? (
+                                <EyeOff size={19} />
+                            ) : (
+                                <Eye size={19} />
+                            )}
+                        </button>
                     </div>
 
-                    {error && <p className="auth-error">{error}</p>}
+                    <p className="auth-forgot">
+                        <Link to="/forgot-password">
+                            Forgot Password?
+                        </Link>
+                    </p>
+
+                    {error && (
+                        <p className="auth-error">{error}</p>
+                    )}
 
                     <button
                         type="submit"

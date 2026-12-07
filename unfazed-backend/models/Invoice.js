@@ -108,8 +108,37 @@ const invoiceSchema = new mongoose.Schema(
 
         paymentStatus: {
             type: String,
-            enum: ["paid"],
+            enum: ["paid", "partially_refunded", "refunded"],
             default: "paid"
+        },
+
+        refundStatus: {
+            type: String,
+            enum: [
+                "none",
+                "pending",
+                "partially_refunded",
+                "refunded",
+                "failed"
+            ],
+            default: "none"
+        },
+
+        refundedAmount: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        netPaidAmount: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        lastRefundAt: {
+            type: Date,
+            default: null
         },
 
         paymentDate: {

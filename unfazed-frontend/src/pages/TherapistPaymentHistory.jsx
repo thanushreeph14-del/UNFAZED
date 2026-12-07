@@ -1,5 +1,7 @@
 
 import { useEffect, useState } from "react";
+import API_URL from "../services/api";
+import { authenticatedFetch } from "../services/authSession";
 import {
     CreditCard,
     IndianRupee,
@@ -15,8 +17,6 @@ import {
     Download
 } from "lucide-react";
 
-const API_URL = "http://localhost:5000/api";
-
 function TherapistPaymentHistory() {
     const [purchases, setPurchases] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -24,18 +24,10 @@ function TherapistPaymentHistory() {
 
     const fetchPaymentHistory = async () => {
         try {
-            setLoading(true);
-            setError("");
-
-            const token = localStorage.getItem("unfazedToken");
-
-            const response = await fetch(
+            const response = await authenticatedFetch(
+                "therapist",
                 `${API_URL}/client-package-purchases/therapist-history`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
+                { method: "GET" }
             );
 
             const data = await response.json();
@@ -46,6 +38,7 @@ function TherapistPaymentHistory() {
                 );
             }
 
+            setError("");
             setPurchases(data.purchases || []);
 
         } catch (err) {
@@ -56,6 +49,8 @@ function TherapistPaymentHistory() {
     };
 
     useEffect(() => {
+        // This effect initializes state from asynchronous API results.
+        // oxlint-disable-next-line react/set-state-in-effect
         fetchPaymentHistory();
     }, []);
 

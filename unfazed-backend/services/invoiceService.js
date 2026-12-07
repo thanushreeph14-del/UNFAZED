@@ -12,10 +12,49 @@ const createInvoiceForPurchase = async (purchase) => {
         throw new Error("Valid purchase information is required");
     }
 
-    // Check whether an invoice already exists
-    const existingInvoice = await Invoice.findOne({
-        purchase: purchase._id
-    });
+    if (
+        !purchase.packageSnapshot ||
+        !purchase.paymentId ||
+        !purchase.paymentOrderId
+    ) {
+        throw new Error(
+            "Purchase payment or package information is incomplete"
+        );
+    }
+
+    const packagePrice = Number(purchase.packageSnapshot.price);
+    const amountRefundedPaise = Number(purchase.amountRefunded || 0);
+    if (
+        !Number.isFinite(packagePrice) ||
+        packagePrice < 0 ||
+        !Number.isSafeInteger(amountRefundedPaise) ||
+        amountRefundedPaise < 0 ||
+        amountRefundedPaise > Math.round(packagePrice * 100)
+    ) {
+        throw new Error("Invalid invoice or refund amount");
+    }
+
+    const refundedAmount = Number(purchase.amountRefunded || 0) / 100;
+    const refundStatus = purchase.refundStatus || "none";
+    const paymentStatus = purchase.status === "refunded" ||
+        refundStatus === "refunded"
+        ? "refunded"
+        : refundedAmount > 0
+            ? "partially_refunded"
+            : "paid";
+    const refundFields = {
+        paymentStatus,
+        refundStatus,
+        refundedAmount,
+        netPaidAmount: packagePrice - refundedAmount,
+        lastRefundAt: purchase.lastRefundAt || null
+    };
+
+    const existingInvoice = await Invoice.findOneAndUpdate(
+        { purchase: purchase._id },
+        { $set: refundFields },
+        { returnDocument: "after" }
+    );
 
     if (existingInvoice) {
         return existingInvoice;
@@ -37,28 +76,6 @@ const createInvoiceForPurchase = async (purchase) => {
         );
     }
 
-    // Validate purchase information
-    if (
-        !purchase.packageSnapshot ||
-        !purchase.paymentId ||
-        !purchase.paymentOrderId
-    ) {
-        throw new Error(
-            "Purchase payment or package information is incomplete"
-        );
-    }
-
-    const packagePrice = Number(
-        purchase.packageSnapshot.price
-    );
-
-    if (
-        !Number.isFinite(packagePrice) ||
-        packagePrice < 0
-    ) {
-        throw new Error("Invalid invoice amount");
-    }
-
     const paymentDate =
         purchase.paymentVerifiedAt || new Date();
 
@@ -68,57 +85,66 @@ const createInvoiceForPurchase = async (purchase) => {
 
     const subtotal = packagePrice;
     const taxAmount = 0;
-    const totalAmount = subtotal + taxAmount;
+    const invoiceTotalAmount = subtotal + taxAmount;
 
     // Create invoice without duplicating an existing purchase invoice
-    const invoice = await Invoice.findOneAndUpdate(
-        {
-            purchase: purchase._id
-        },
-        {
-            $setOnInsert: {
-                invoiceNumber,
+    let invoice;
+    try {
+        invoice = await Invoice.findOneAndUpdate(
+            { purchase: purchase._id },
+            {
+                $set: refundFields,
+                $setOnInsert: {
+                    invoiceNumber,
 
-                purchase: purchase._id,
-                therapist: purchase.therapist,
-                client: purchase.client,
+                    purchase: purchase._id,
+                    therapist: purchase.therapist,
+                    client: purchase.client,
 
-                therapistSnapshot: {
-                    name: therapist.name,
-                    email: therapist.email
-                },
+                    therapistSnapshot: {
+                        name: therapist.name,
+                        email: therapist.email
+                    },
 
-                clientSnapshot: {
-                    name: client.name,
-                    email: client.email,
-                    phone: client.phone || ""
-                },
+                    clientSnapshot: {
+                        name: client.name,
+                        email: client.email,
+                        phone: client.phone || ""
+                    },
 
-                packageSnapshot: {
-                    name: purchase.packageSnapshot.name,
-                    sessions: purchase.packageSnapshot.sessions,
-                    price: packagePrice
-                },
+                    packageSnapshot: {
+                        name: purchase.packageSnapshot.name,
+                        sessions: purchase.packageSnapshot.sessions,
+                        price: packagePrice
+                    },
 
-                currency: "INR",
+                    currency: "INR",
 
-                subtotal,
-                taxAmount,
-                totalAmount,
+                    subtotal,
+                    taxAmount,
+                    totalAmount: invoiceTotalAmount,
 
-                paymentId: purchase.paymentId,
-                paymentOrderId: purchase.paymentOrderId,
+                    paymentId: purchase.paymentId,
+                    paymentOrderId: purchase.paymentOrderId,
 
-                paymentStatus: "paid",
-                paymentDate
+                    paymentDate
+                }
+            },
+            {
+                returnDocument: "after",
+                upsert: true,
+                setDefaultsOnInsert: true
             }
-        },
-        {
-            new: true,
-            upsert: true,
-            setDefaultsOnInsert: true
-        }
-    );
+        );
+    } catch (error) {
+        if (error.code !== 11000) throw error;
+        invoice = await Invoice.findOneAndUpdate(
+            { purchase: purchase._id },
+            { $set: refundFields },
+            { returnDocument: "after" }
+        );
+        if (!invoice) throw error;
+    }
 
     return invoice;
 };

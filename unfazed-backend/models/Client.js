@@ -48,6 +48,8 @@ clientSchema.index(
     { therapist: 1, email: 1 },
     { unique: true }
 );
+clientSchema.index({ therapist: 1, createdAt: 1 });
+clientSchema.index({ therapist: 1, status: 1 });
 
 const Client = mongoose.model("Client", clientSchema);
 

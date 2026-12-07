@@ -1,21 +1,14 @@
 
 const Therapist = require("../models/Therapist");
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
 const generateSlug = require("../utils/generateSlug");
-
-// Generate JWT token
-const generateToken = (therapistId) => {
-    if (!process.env.JWT_SECRET) {
-        throw new Error("JWT_SECRET is missing in .env file");
-    }
-
-    return jwt.sign(
-        { id: therapistId },
-        process.env.JWT_SECRET,
-        { expiresIn: "7d" }
-    );
-};
+const Subscription = require("../models/Subscription");
+const {
+    cookieNames,
+    readCookie,
+    revokeRefreshToken,
+    createLoginSession
+} = require("../services/authSessionService");
 
 // REGISTER THERAPIST
 const registerTherapist = async (req, res) => {
@@ -42,7 +35,7 @@ const registerTherapist = async (req, res) => {
 
         if (existingTherapist) {
             return res.status(409).json({
-                message: "Email is already registered"
+                message: "Unable to register with the provided details"
             });
         }
 
@@ -60,12 +53,35 @@ const registerTherapist = async (req, res) => {
             slug
         });
 
-        // Generate login token
-        const token = generateToken(therapist._id);
+        try {
+            await Subscription.create({
+                therapist: therapist._id,
+                tier: "free",
+                status: "active",
+                billingCycle: "none",
+                activeClientCount: 0
+            });
+        } catch (subscriptionError) {
+            await Therapist.deleteOne({ _id: therapist._id });
+            throw subscriptionError;
+        }
+
+        const previousRefresh = readCookie(
+            req,
+            cookieNames("therapist").refresh
+        );
+        if (previousRefresh) {
+            await revokeRefreshToken("therapist", previousRefresh);
+        }
+        const access = await createLoginSession(res, {
+            role: "therapist",
+            accountId: therapist._id
+        });
 
         return res.status(201).json({
             message: "Therapist registered successfully",
-            token,
+            token: access.token,
+            expiresIn: access.expiresIn,
             therapist: {
                 id: therapist._id,
                 name: therapist.name,
@@ -75,11 +91,14 @@ const registerTherapist = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Registration Error:", error);
+        console.error("Registration Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         if (error.code === 11000) {
             return res.status(409).json({
-                message: "Email or profile URL already exists"
+                message: "Unable to register with the provided details"
             });
         }
 
@@ -123,12 +142,22 @@ const loginTherapist = async (req, res) => {
             });
         }
 
-        // Generate login token
-        const token = generateToken(therapist._id);
+        const previousRefresh = readCookie(
+            req,
+            cookieNames("therapist").refresh
+        );
+        if (previousRefresh) {
+            await revokeRefreshToken("therapist", previousRefresh);
+        }
+        const access = await createLoginSession(res, {
+            role: "therapist",
+            accountId: therapist._id
+        });
 
         return res.status(200).json({
             message: "Login successful",
-            token,
+            token: access.token,
+            expiresIn: access.expiresIn,
             therapist: {
                 id: therapist._id,
                 name: therapist.name,
@@ -138,7 +167,10 @@ const loginTherapist = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Login Error:", error);
+        console.error("Login Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         return res.status(500).json({
             message: "Login failed"

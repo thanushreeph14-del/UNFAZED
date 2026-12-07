@@ -1,5 +1,22 @@
 
 const Client = require("../models/Client");
+const ClientAccount = require("../models/ClientAccount");
+const { disconnectUser } = require("../services/realtimeService");
+const {
+    getEntitlementContext,
+    reserveActiveClientSlot,
+    releaseActiveClientSlot
+} = require("../services/entitlementService");
+
+async function disconnectClientSessions(clientId, therapistId) {
+    const account = await ClientAccount.findOne({
+        client: clientId,
+        therapist: therapistId
+    }).select("_id");
+    if (account) {
+        disconnectUser("client", account._id.toString());
+    }
+}
 
 // Get all clients belonging to the logged-in therapist
 const getMyClients = async (req, res) => {
@@ -25,6 +42,7 @@ const getMyClients = async (req, res) => {
 
 // Add a new client
 const createClient = async (req, res) => {
+    let reservedClientSlot = false;
     try {
         const { name, email, phone } = req.body;
 
@@ -69,12 +87,25 @@ const createClient = async (req, res) => {
             });
         }
 
+        reservedClientSlot = await reserveActiveClientSlot(req.therapistId);
+        if (!reservedClientSlot) {
+            const { effectiveTier } =
+                await getEntitlementContext(req.therapistId);
+            return res.status(403).json({
+                code: "ACTIVE_CLIENT_LIMIT_REACHED",
+                message: `Your ${effectiveTier.name} plan allows ${effectiveTier.limits.activeClients} active clients. Upgrade your subscription to add more.`,
+                currentTier: effectiveTier.id,
+                activeClientLimit: effectiveTier.limits.activeClients
+            });
+        }
+
         const client = await Client.create({
             therapist: req.therapistId,
             name: cleanName,
             email: cleanEmail,
             phone: cleanPhone
         });
+        reservedClientSlot = false;
 
         res.status(201).json({
             message: "Client added successfully!",
@@ -82,6 +113,13 @@ const createClient = async (req, res) => {
         });
 
     } catch (error) {
+        if (reservedClientSlot) {
+            try {
+                await releaseActiveClientSlot(req.therapistId);
+            } catch (releaseError) {
+                console.error("Active Client Reservation Rollback Error:", releaseError);
+            }
+        }
         if (error.code === 11000) {
             return res.status(409).json({
                 message: "A client with this email already exists."
@@ -99,6 +137,9 @@ const createClient = async (req, res) => {
 
 // Update an existing client
 const updateClient = async (req, res) => {
+    let reservedClientSlot = false;
+    let releaseClientSlotOnSuccess = false;
+    let clientBeforeUpdate = null;
     try {
         const { id } = req.params;
         const { name, email, phone, status } = req.body;
@@ -166,6 +207,43 @@ const updateClient = async (req, res) => {
                 });
             }
 
+            const existingClient = await Client.findOne({
+                _id: id,
+                therapist: req.therapistId
+            });
+            if (!existingClient) {
+                return res.status(404).json({
+                    message: "Client not found."
+                });
+            }
+
+            if (existingClient.status !== status) {
+                clientBeforeUpdate = existingClient;
+            }
+
+            if (status === "active") {
+                if (
+                    existingClient.status !== "active" &&
+                    !(reservedClientSlot = await reserveActiveClientSlot(req.therapistId))
+                ) {
+                    const { effectiveTier } =
+                        await getEntitlementContext(req.therapistId);
+                    return res.status(403).json({
+                        code: "ACTIVE_CLIENT_LIMIT_REACHED",
+                        message: `Your ${effectiveTier.name} plan allows ${effectiveTier.limits.activeClients} active clients. Upgrade your subscription to activate another client.`,
+                        currentTier: effectiveTier.id,
+                        activeClientLimit: effectiveTier.limits.activeClients
+                    });
+                }
+            }
+
+            if (
+                status === "inactive" &&
+                existingClient.status === "active"
+            ) {
+                releaseClientSlotOnSuccess = true;
+            }
+
             updates.status = status;
         }
 
@@ -178,7 +256,10 @@ const updateClient = async (req, res) => {
         const client = await Client.findOneAndUpdate(
             {
                 _id: id,
-                therapist: req.therapistId
+                therapist: req.therapistId,
+                ...(clientBeforeUpdate
+                    ? { status: clientBeforeUpdate.status }
+                    : {})
             },
             updates,
             {
@@ -188,9 +269,26 @@ const updateClient = async (req, res) => {
         );
 
         if (!client) {
+            if (reservedClientSlot) {
+                await releaseActiveClientSlot(req.therapistId);
+                reservedClientSlot = false;
+            }
+            if (clientBeforeUpdate) {
+                return res.status(409).json({
+                    message: "Client status changed. Refresh and try again."
+                });
+            }
             return res.status(404).json({
                 message: "Client not found."
             });
+        }
+
+        reservedClientSlot = false;
+        if (releaseClientSlotOnSuccess) {
+            await releaseActiveClientSlot(req.therapistId);
+        }
+        if (client.status === "inactive") {
+            await disconnectClientSessions(client._id, req.therapistId);
         }
 
         res.status(200).json({
@@ -199,6 +297,13 @@ const updateClient = async (req, res) => {
         });
 
     } catch (error) {
+        if (reservedClientSlot) {
+            try {
+                await releaseActiveClientSlot(req.therapistId);
+            } catch (releaseError) {
+                console.error("Active Client Reservation Rollback Error:", releaseError);
+            }
+        }
         if (error.code === 11000) {
             return res.status(409).json({
                 message: "A client with this email already exists."
@@ -235,6 +340,11 @@ const deleteClient = async (req, res) => {
                 message: "Client not found."
             });
         }
+
+        if (client.status === "active") {
+            await releaseActiveClientSlot(req.therapistId);
+        }
+        await disconnectClientSessions(client._id, req.therapistId);
 
         res.status(200).json({
             message: "Client deleted successfully!"

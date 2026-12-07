@@ -1,15 +1,11 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 // Get all clients
 export const getMyClients = async () => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/clients`, {
-        method: "GET",
-        headers: {
-            Authorization: `Bearer ${token}`
-        }
+    const response = await authenticatedFetch("therapist", `${API_URL}/clients`, {
+        method: "GET"
     });
 
     const data = await response.json();
@@ -23,13 +19,10 @@ export const getMyClients = async () => {
 
 // Add a new client
 export const createClient = async (clientData) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/clients`, {
+    const response = await authenticatedFetch("therapist", `${API_URL}/clients`, {
         method: "POST",
         headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
+            "Content-Type": "application/json"
         },
         body: JSON.stringify(clientData)
     });
@@ -37,7 +30,9 @@ export const createClient = async (clientData) => {
     const data = await response.json();
 
     if (!response.ok) {
-        throw new Error(data.message || "Unable to add client");
+        const error = new Error(data.message || "Unable to add client");
+        error.code = data.code;
+        throw error;
     }
 
     return data.client;
@@ -45,13 +40,10 @@ export const createClient = async (clientData) => {
 
 // Update client details
 export const updateClient = async (id, clientData) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/clients/${id}`, {
+    const response = await authenticatedFetch("therapist", `${API_URL}/clients/${id}`, {
         method: "PUT",
         headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
+            "Content-Type": "application/json"
         },
         body: JSON.stringify(clientData)
     });
@@ -59,7 +51,9 @@ export const updateClient = async (id, clientData) => {
     const data = await response.json();
 
     if (!response.ok) {
-        throw new Error(data.message || "Unable to update client");
+        const error = new Error(data.message || "Unable to update client");
+        error.code = data.code;
+        throw error;
     }
 
     return data.client;
@@ -67,13 +61,8 @@ export const updateClient = async (id, clientData) => {
 
 // Delete a client
 export const deleteClient = async (id) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/clients/${id}`, {
-        method: "DELETE",
-        headers: {
-            Authorization: `Bearer ${token}`
-        }
+    const response = await authenticatedFetch("therapist", `${API_URL}/clients/${id}`, {
+        method: "DELETE"
     });
 
     const data = await response.json();

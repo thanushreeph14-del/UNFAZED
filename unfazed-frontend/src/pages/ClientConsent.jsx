@@ -31,26 +31,32 @@ function ClientConsent() {
     const [success, setSuccess] = useState("");
 
     useEffect(() => {
+        let active = true;
+
+        const loadConsentInformation = async () => {
+            try {
+                const data = await getConsentInformation();
+                if (!active) return;
+
+                setError("");
+                setConsentDocument(data.consentDocument);
+                setConsentStatus(data.consentStatus);
+            } catch (err) {
+                if (active) {
+                    setError(
+                        err.message || "Unable to load consent information."
+                    );
+                }
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+
         loadConsentInformation();
+        return () => {
+            active = false;
+        };
     }, []);
-
-    const loadConsentInformation = async () => {
-        try {
-            setLoading(true);
-            setError("");
-
-            const data = await getConsentInformation();
-
-            setConsentDocument(data.consentDocument);
-            setConsentStatus(data.consentStatus);
-        } catch (err) {
-            setError(
-                err.message || "Unable to load consent information."
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const handleAcceptConsent = async () => {
         if (!agreed) {

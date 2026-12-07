@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import {
     Lock,
@@ -17,6 +17,7 @@ import "./ClientLogin.css";
 
 function ClientLogin() {
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -32,11 +33,6 @@ function ClientLogin() {
             setLoading(true);
 
             const data = await loginClient(email, password);
-
-            localStorage.setItem(
-                "unfazedClientToken",
-                data.token
-            );
 
             localStorage.setItem(
                 "unfazedClient",
@@ -96,6 +92,11 @@ function ClientLogin() {
                     className="client-login-form"
                     onSubmit={handleLogin}
                 >
+                    {location.state?.logoutNotice && (
+                        <div className="client-login-error" role="status">
+                            {location.state.logoutNotice}
+                        </div>
+                    )}
 
                     <div className="client-login-field">
 
@@ -155,6 +156,11 @@ function ClientLogin() {
                         </div>
 
                     </div>
+                    <p className="client-login-forgot">
+                        <Link to="/client-forgot-password">
+                            Forgot Password?
+                        </Link>
+                    </p>
 
                     {error && (
                         <div className="client-login-error">

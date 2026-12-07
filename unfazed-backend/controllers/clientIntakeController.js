@@ -36,7 +36,10 @@ const getClientIntake = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Get Client Intake Error:", error);
+        console.error("Get Client Intake Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         return res.status(500).json({
             message: "Unable to fetch client intake"
@@ -178,7 +181,10 @@ const saveClientIntake = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Save Client Intake Error:", error);
+        console.error("Save Client Intake Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         if (error.code === 11000) {
             return res.status(409).json({

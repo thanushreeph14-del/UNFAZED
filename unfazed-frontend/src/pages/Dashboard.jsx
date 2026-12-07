@@ -9,19 +9,23 @@ import {
     MessageCircle,
     Settings,
     LogOut,
-    Bell,
     UserRound,
     ArrowUpRight,
     Mail,
     Package,
     CreditCard,
     TrendingUp,
-    Receipt
+    Receipt,
+    StickyNote,
+    Bell
 } from "lucide-react";
 
 import { getMyProfile } from "../services/therapistService";
 import { getMyClients } from "../services/clientService";
 import { getAppointments } from "../services/appointmentService";
+import NotificationBell from "../components/NotificationBell";
+import { logoutSession } from "../services/authSession";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 function Dashboard() {
     const navigate = useNavigate();
@@ -31,6 +35,8 @@ function Dashboard() {
     const [appointmentCount, setAppointmentCount] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+
+    useDocumentTitle(profile?.name);
 
     useEffect(() => {
         const loadDashboard = async () => {
@@ -58,9 +64,7 @@ function Dashboard() {
                     err.message.toLowerCase().includes("token") ||
                     err.message.toLowerCase().includes("login")
                 ) {
-                    localStorage.removeItem("unfazedToken");
                     localStorage.removeItem("unfazedTherapist");
-
                     navigate("/login");
                 }
 
@@ -73,11 +77,20 @@ function Dashboard() {
 
     }, [navigate]);
 
-    const handleLogout = () => {
-        localStorage.removeItem("unfazedToken");
+    const handleLogout = async () => {
         localStorage.removeItem("unfazedTherapist");
-
-        navigate("/login");
+        let logoutNotice;
+        try {
+            await logoutSession("therapist");
+        } catch {
+            logoutNotice =
+                "The server could not confirm logout. Retry when your connection is restored.";
+        } finally {
+            navigate("/", {
+                replace: true,
+                state: logoutNotice ? { logoutNotice } : undefined
+            });
+        }
     };
 
     if (loading) {
@@ -131,6 +144,11 @@ function Dashboard() {
                         Enquiries
                     </Link>
 
+                    <Link to="/clients" className="nav-item">
+                        <StickyNote size={18} />
+                        Clinical Notes
+                    </Link>
+
                     <Link to="/packages" className="nav-item">
                         <Package size={18} />
                         Packages
@@ -147,16 +165,26 @@ function Dashboard() {
                         Invoices
                     </Link>
 
-                    {/* FINANCIAL ANALYTICS */}
-                    <Link to="/financial-analytics" className="nav-item">
+                    {/* ANALYTICS */}
+                    <Link to="/analytics" className="nav-item">
                         <TrendingUp size={18} />
-                        Financial Analytics
+                        Analytics
                     </Link>
 
-                    <a href="#" className="nav-item">
+                    <Link to="/subscription" className="nav-item">
+                        <CreditCard size={18} />
+                        Subscription
+                    </Link>
+
+                    <Link to="/messages" className="nav-item">
                         <MessageCircle size={18} />
                         Messages
-                    </a>
+                    </Link>
+
+                    <Link to="/notification-settings" className="nav-item">
+                        <Bell size={18} />
+                        Notification Settings
+                    </Link>
 
                 </nav>
 
@@ -191,9 +219,7 @@ function Dashboard() {
 
                     <div className="header-actions">
 
-                        <button className="icon-button">
-                            <Bell size={19} />
-                        </button>
+                        <NotificationBell role="therapist" />
 
                         <div className="profile-avatar">
                             <UserRound size={20} />
@@ -266,9 +292,11 @@ function Dashboard() {
                             <MessageCircle size={20} />
                         </div>
 
-                        <h2>0</h2>
+                        <Link to="/messages" className="dashboard-message-link">
+                            Open inbox <ArrowUpRight size={16} />
+                        </Link>
 
-                        <p>Communication coming soon</p>
+                        <p>Private messages with your clients</p>
 
                     </div>
 

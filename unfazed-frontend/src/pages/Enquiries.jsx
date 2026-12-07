@@ -119,8 +119,22 @@ function Enquiries() {
                             </div>
 
                             <p className="enquiry-email">
-                                {enquiry.clientEmail}
+                                <a href={`mailto:${enquiry.clientEmail}?subject=${encodeURIComponent(`Re: ${enquiry.subject || "Your enquiry"}`)}`}>
+                                    {enquiry.clientEmail}
+                                </a>
                             </p>
+
+                            <h4 className="enquiry-subject">
+                                {enquiry.subject || "General enquiry"}
+                            </h4>
+
+                            {enquiry.clientPhone && (
+                                <p className="enquiry-phone">
+                                    Phone: <a href={`tel:${enquiry.clientPhone.replace(/[^\d+]/g, "")}`}>
+                                        {enquiry.clientPhone}
+                                    </a>
+                                </p>
+                            )}
 
                             <p className="enquiry-message">
                                 {enquiry.message}

@@ -57,6 +57,7 @@ packageSchema.index(
     { therapist: 1, name: 1 },
     { unique: true }
 );
+packageSchema.index({ therapist: 1, isActive: 1 });
 
 const Package = mongoose.model("Package", packageSchema);
 

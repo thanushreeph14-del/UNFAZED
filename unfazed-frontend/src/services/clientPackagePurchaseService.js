@@ -1,18 +1,15 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 // CREATE A PACKAGE PURCHASE
 export const createPackagePurchase = async (packageId) => {
-    const token = localStorage.getItem("unfazedClientToken");
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "client",
         `${API_URL}/client-package-purchases`,
         {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`
-            },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ packageId })
         }
     );
@@ -30,15 +27,11 @@ export const createPackagePurchase = async (packageId) => {
 
 // GET CLIENT PACKAGE PURCHASE HISTORY
 export const getMyPackagePurchases = async () => {
-    const token = localStorage.getItem("unfazedClientToken");
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "client",
         `${API_URL}/client-package-purchases`,
         {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
+            method: "GET"
         }
     );
 

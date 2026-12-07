@@ -9,6 +9,9 @@ const ClientPackagePurchase = require("../models/ClientPackagePurchase");
 const {
     createInvoiceForPurchase
 } = require("../services/invoiceService");
+const {
+    notifyPaymentCaptured
+} = require("../services/notificationService");
 
 // ==========================================
 // CREATE RAZORPAY PAYMENT ORDER
@@ -176,6 +179,7 @@ const verifyRazorpayPayment = async (req, res) => {
                 purchase.paymentId === razorpay_payment_id &&
                 purchase.paymentOrderId === razorpay_order_id
             ) {
+                await notifyPaymentCaptured(purchase);
                 const invoice = await createInvoiceForPurchase(
                     purchase
                 );
@@ -350,6 +354,7 @@ const verifyRazorpayPayment = async (req, res) => {
                 latestPurchase.paymentId === razorpay_payment_id &&
                 latestPurchase.paymentOrderId === razorpay_order_id
             ) {
+                await notifyPaymentCaptured(latestPurchase);
                 const invoice = await createInvoiceForPurchase(
                     latestPurchase
                 );
@@ -370,6 +375,8 @@ const verifyRazorpayPayment = async (req, res) => {
         // STEP 6: CREATE OR RECOVER INVOICE
         // ======================================
 
+        await notifyPaymentCaptured(updatedPurchase);
+
         const invoice = await createInvoiceForPurchase(
             updatedPurchase
         );
@@ -381,11 +388,13 @@ const verifyRazorpayPayment = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Verify Razorpay Payment Error:", error);
+        console.error("Verify Razorpay Payment Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         return res.status(500).json({
-            message: "Payment verification or invoice generation needs attention",
-            error: error.message
+            message: "Payment verification or invoice generation needs attention"
         });
     }
 };

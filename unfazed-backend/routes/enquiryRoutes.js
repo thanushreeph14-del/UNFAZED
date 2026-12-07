@@ -8,11 +8,20 @@ const {
 } = require("../controllers/enquiryController");
 
 const authMiddleware = require("../middleware/authMiddleware");
+const { middlewareFor } = require("../middleware/rateLimiters");
+const { requireAllowedOrigin } = require(
+    "../middleware/authRequestMiddleware"
+);
 
 const router = express.Router();
 
 // Public route: Clients submit enquiries
-router.post("/:slug", createEnquiry);
+router.post(
+    "/:slug",
+    requireAllowedOrigin,
+    middlewareFor("publicEnquiry"),
+    createEnquiry
+);
 
 // Protected route: Therapist views enquiries
 router.get("/my-enquiries", authMiddleware, getMyEnquiries);

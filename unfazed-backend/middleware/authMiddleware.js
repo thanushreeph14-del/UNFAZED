@@ -1,34 +1,61 @@
+const Therapist = require("../models/Therapist");
+const {
+    authenticateAccessToken
+} = require("../services/authSessionService");
 
-const jwt = require("jsonwebtoken");
+const authMiddleware = async (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    const match = typeof authHeader === "string"
+        ? /^Bearer ([^\s]+)$/i.exec(authHeader)
+        : null;
+    if (!match) {
+        return res.status(401).json({
+            message: "Access denied. Please login first."
+        });
+    }
 
-const authMiddleware = (req, res, next) => {
     try {
-        const authHeader = req.headers.authorization;
-
-        // Check whether token exists
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        const { decoded, session } = await authenticateAccessToken(
+            match[1],
+            "therapist"
+        );
+        const therapistExists = await Therapist.exists({
+            _id: session.accountId
+        });
+        if (!therapistExists) {
             return res.status(401).json({
-                message: "Access denied. Please login first."
+                message: "Therapist account is unavailable."
             });
         }
 
-        // Extract token
-        const token = authHeader.split(" ")[1];
-
-        // Verify token
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET
-        );
-
-        // Store therapist ID in request
-        req.therapistId = decoded.id;
-
-        next();
-
+        req.therapistId = session.accountId;
+        req.authSession = session;
+        req.authRole = decoded.role;
+        return next();
     } catch (error) {
-        return res.status(401).json({
-            message: "Invalid or expired token"
+        if (error.code === "ROLE_MISMATCH") {
+            return res.status(403).json({
+                message: "Therapist access only"
+            });
+        }
+        if (
+            error.name === "JsonWebTokenError" ||
+            error.name === "TokenExpiredError" ||
+            error.code === "INVALID_TOKEN" ||
+            error.code === "SESSION_UNAVAILABLE" ||
+            error.code === "SESSION_IDENTITY_MISMATCH"
+        ) {
+            return res.status(401).json({
+                message: "Invalid, expired, or revoked token"
+            });
+        }
+
+        console.error("Therapist authentication failed:", {
+            name: error.name || "Error",
+            code: error.code || "UNKNOWN"
+        });
+        return res.status(500).json({
+            message: "Authentication failed"
         });
     }
 };

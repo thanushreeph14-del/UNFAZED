@@ -27,6 +27,13 @@ const appointmentSchema = new mongoose.Schema(
             required: true
         },
 
+        timeZone: {
+            type: String,
+            trim: true,
+            maxlength: 100,
+            default: null
+        },
+
         endDate: {
             type: Date,
             required: true
@@ -58,6 +65,11 @@ const appointmentSchema = new mongoose.Schema(
 
 appointmentSchema.index({
     therapist: 1,
+    appointmentDate: 1
+});
+appointmentSchema.index({
+    therapist: 1,
+    status: 1,
     appointmentDate: 1
 });
 

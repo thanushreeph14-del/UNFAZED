@@ -1,7 +1,12 @@
 
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
-import { ArrowLeft, Save, ClipboardList } from "lucide-react";
+import { useParams, Link } from "react-router-dom";
+import {
+    ArrowLeft,
+    Save,
+    ClipboardList,
+    ShieldCheck
+} from "lucide-react";
 
 import {
     getClientIntake,
@@ -10,7 +15,6 @@ import {
 
 function ClientIntake() {
     const { id } = useParams();
-    const navigate = useNavigate();
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -33,9 +37,13 @@ function ClientIntake() {
     });
 
     useEffect(() => {
+        let active = true;
+
         const loadIntake = async () => {
             try {
                 const intake = await getClientIntake(id);
+
+                if (!active) return;
 
                 if (intake) {
                     setFormData({
@@ -54,13 +62,19 @@ function ClientIntake() {
                     });
                 }
             } catch (err) {
-                setError(err.message || "Unable to load intake information");
+                if (active) {
+                    setError(err.message || "Unable to load intake information.");
+                }
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         };
 
         loadIntake();
+
+        return () => {
+            active = false;
+        };
     }, [id]);
 
     const handleChange = (e) => {
@@ -105,132 +119,190 @@ function ClientIntake() {
             await saveClientIntake(id, formData);
             setMessage("Client intake information saved successfully!");
         } catch (err) {
-            setError(err.message || "Unable to save intake information");
+            setError(err.message || "Unable to save intake information.");
         } finally {
             setSaving(false);
         }
     };
 
     if (loading) {
-        return <div className="intake-page">Loading intake form...</div>;
+        return (
+            <div className="ci-page">
+                <div className="ci-loading">Loading intake form...</div>
+            </div>
+        );
     }
 
     return (
-        <div className="intake-page">
-            <Link to={`/clients/${id}`} className="intake-back-link">
+        <div className="ci-page">
+
+            <Link to={`/clients/${id}`} className="ci-back-link">
                 <ArrowLeft size={18} />
                 Back to Client Profile
             </Link>
 
-            <div className="intake-heading">
-                <div className="intake-icon">
-                    <ClipboardList size={28} />
+            <header className="ci-header">
+                <div className="ci-header-icon">
+                    <ClipboardList size={27} />
                 </div>
+
                 <div>
+                    <span className="ci-eyebrow">CLIENT MANAGEMENT</span>
                     <h1>Client Intake Form</h1>
                     <p>Record client background and therapy information.</p>
                 </div>
-            </div>
+            </header>
 
-            {message && <div className="intake-success">{message}</div>}
-            {error && <div className="intake-error">{error}</div>}
+            {message && (
+                <div className="ci-message ci-success" role="status">
+                    <ShieldCheck size={19} />
+                    {message}
+                </div>
+            )}
 
-            <form onSubmit={handleSubmit} className="intake-form">
+            {error && (
+                <div className="ci-message ci-error" role="alert">
+                    {error}
+                </div>
+            )}
 
-                <section className="intake-section">
-                    <h2>Therapy Information</h2>
+            <form onSubmit={handleSubmit} className="ci-form">
 
-                    <label>Reason for Visit</label>
-                    <textarea
-                        name="reasonForVisit"
-                        value={formData.reasonForVisit}
-                        onChange={handleChange}
-                        placeholder="Why is the client seeking therapy?"
-                        rows="4"
-                    />
+                <section className="ci-section">
+                    <div className="ci-section-heading">
+                        <div>
+                            <span className="ci-section-number">01</span>
+                            <h2>Therapy Information</h2>
+                        </div>
+                        <ClipboardList size={22} />
+                    </div>
 
-                    <label>Therapy Goals</label>
-                    <textarea
-                        name="therapyGoals"
-                        value={formData.therapyGoals}
-                        onChange={handleChange}
-                        placeholder="What does the client hope to achieve?"
-                        rows="4"
-                    />
+                    <div className="ci-field">
+                        <label htmlFor="ci-reason">Reason for Visit</label>
+                        <textarea
+                            id="ci-reason"
+                            name="reasonForVisit"
+                            value={formData.reasonForVisit}
+                            onChange={handleChange}
+                            placeholder="Why is the client seeking therapy?"
+                            rows={4}
+                        />
+                    </div>
 
-                    <label>Background Information</label>
-                    <textarea
-                        name="backgroundInformation"
-                        value={formData.backgroundInformation}
-                        onChange={handleChange}
-                        placeholder="Enter relevant background information"
-                        rows="4"
-                    />
+                    <div className="ci-field">
+                        <label htmlFor="ci-goals">Therapy Goals</label>
+                        <textarea
+                            id="ci-goals"
+                            name="therapyGoals"
+                            value={formData.therapyGoals}
+                            onChange={handleChange}
+                            placeholder="What does the client hope to achieve?"
+                            rows={4}
+                        />
+                    </div>
 
-                    <label>Relevant Health Information</label>
-                    <textarea
-                        name="relevantHealthInformation"
-                        value={formData.relevantHealthInformation}
-                        onChange={handleChange}
-                        placeholder="Enter relevant information, if provided"
-                        rows="4"
-                    />
+                    <div className="ci-field">
+                        <label htmlFor="ci-background">Background Information</label>
+                        <textarea
+                            id="ci-background"
+                            name="backgroundInformation"
+                            value={formData.backgroundInformation}
+                            onChange={handleChange}
+                            placeholder="Enter relevant background information"
+                            rows={4}
+                        />
+                    </div>
+
+                    <div className="ci-field">
+                        <label htmlFor="ci-health">Relevant Health Information</label>
+                        <textarea
+                            id="ci-health"
+                            name="relevantHealthInformation"
+                            value={formData.relevantHealthInformation}
+                            onChange={handleChange}
+                            placeholder="Enter relevant information, if provided"
+                            rows={4}
+                        />
+                    </div>
                 </section>
 
-                <section className="intake-section">
-                    <h2>Emergency Contact</h2>
+                <section className="ci-section">
+                    <div className="ci-section-heading">
+                        <div>
+                            <span className="ci-section-number">02</span>
+                            <h2>Emergency Contact</h2>
+                        </div>
+                    </div>
 
-                    <label>Contact Name</label>
-                    <input
-                        name="name"
-                        value={formData.emergencyContact.name}
-                        onChange={handleEmergencyChange}
-                        placeholder="Enter contact name"
-                    />
+                    <div className="ci-field">
+                        <label htmlFor="ci-contact-name">Contact Name</label>
+                        <input
+                            id="ci-contact-name"
+                            name="name"
+                            value={formData.emergencyContact.name}
+                            onChange={handleEmergencyChange}
+                            placeholder="Enter contact name"
+                        />
+                    </div>
 
-                    <label>Phone Number</label>
-                    <input
-                        name="phone"
-                        value={formData.emergencyContact.phone}
-                        onChange={handleEmergencyChange}
-                        placeholder="Enter phone number"
-                    />
+                    <div className="ci-field">
+                        <label htmlFor="ci-contact-phone">Phone Number</label>
+                        <input
+                            id="ci-contact-phone"
+                            name="phone"
+                            value={formData.emergencyContact.phone}
+                            onChange={handleEmergencyChange}
+                            placeholder="Enter phone number"
+                        />
+                    </div>
 
-                    <label>Relationship</label>
-                    <input
-                        name="relationship"
-                        value={formData.emergencyContact.relationship}
-                        onChange={handleEmergencyChange}
-                        placeholder="Example: Parent, Spouse, Friend"
-                    />
+                    <div className="ci-field">
+                        <label htmlFor="ci-contact-relationship">Relationship</label>
+                        <input
+                            id="ci-contact-relationship"
+                            name="relationship"
+                            value={formData.emergencyContact.relationship}
+                            onChange={handleEmergencyChange}
+                            placeholder="Example: Parent, Spouse, Friend"
+                        />
+                    </div>
                 </section>
 
-                <section className="intake-section">
-                    <h2>Consent Record</h2>
+                <section className="ci-section">
+                    <div className="ci-section-heading">
+                        <div>
+                            <span className="ci-section-number">03</span>
+                            <h2>Consent Record</h2>
+                        </div>
+                        <ShieldCheck size={22} />
+                    </div>
 
-                    <label className="consent-checkbox">
+                    <label className="ci-consent">
                         <input
                             type="checkbox"
                             checked={formData.consent.agreed}
                             onChange={handleConsentChange}
                         />
-                        Consent recorded as agreed
+                        <span>Consent recorded as agreed</span>
                     </label>
 
-                    <p className="intake-note">
+                    <p className="ci-note">
                         This is currently a therapist-managed record.
                         It does not replace a client-facing consent process.
                     </p>
                 </section>
 
-                <button
-                    type="submit"
-                    className="intake-save-button"
-                    disabled={saving}
-                >
-                    <Save size={18} />
-                    {saving ? "Saving..." : "Save Intake Information"}
-                </button>
+                <div className="ci-submit-area">
+                    <button
+                        type="submit"
+                        className="ci-save-button"
+                        disabled={saving}
+                    >
+                        <Save size={19} />
+                        {saving ? "Saving Information..." : "Save Intake Information"}
+                    </button>
+                </div>
+
             </form>
         </div>
     );

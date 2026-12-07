@@ -100,13 +100,13 @@ const recoverMissingInvoice = async (req, res) => {
         const purchase = await ClientPackagePurchase.findOne({
             _id: purchaseId,
             therapist: therapistId,
-            status: "paid"
+            status: { $in: ["paid", "refunded"] }
         });
 
         if (!purchase) {
             return res.status(404).json({
                 success: false,
-                message: "Paid purchase not found for this therapist"
+                message: "Captured purchase not found for this therapist"
             });
         }
 
@@ -190,13 +190,24 @@ const recoverMissingInvoice = async (req, res) => {
             });
         }
 
+        const providerRefundedAmount = Number(payment.amount_refunded || 0);
+        const recordedRefundedAmount = Number(purchase.amountRefunded || 0);
         if (
-            payment.status !== "captured" ||
-            Number(payment.amount_refunded || 0) > 0
+            !["captured", "refunded"].includes(payment.status) ||
+            payment.captured === false
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Payment is not fully captured or has been refunded"
+                message: "Payment is not captured"
+            });
+        }
+        if (
+            !Number.isSafeInteger(providerRefundedAmount) ||
+            providerRefundedAmount !== recordedRefundedAmount
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: "Refund status is still being reconciled"
             });
         }
 
@@ -225,6 +236,13 @@ const recoverMissingInvoice = async (req, res) => {
 
         const taxAmount = 0;
         const totalAmount = subtotal + taxAmount;
+        const refundedAmount = recordedRefundedAmount / 100;
+        const paymentStatus = purchase.status === "refunded" ||
+            recordedRefundedAmount >= expectedAmount
+            ? "refunded"
+            : recordedRefundedAmount > 0
+                ? "partially_refunded"
+                : "paid";
 
         const invoiceNumber =
             `UNF-${paymentDate.getFullYear()}-${purchase._id.toString().toUpperCase()}`;
@@ -234,6 +252,13 @@ const recoverMissingInvoice = async (req, res) => {
                 purchase: purchase._id
             },
             {
+                $set: {
+                    paymentStatus,
+                    refundStatus: purchase.refundStatus || "none",
+                    refundedAmount,
+                    netPaidAmount: totalAmount - refundedAmount,
+                    lastRefundAt: purchase.lastRefundAt || null
+                },
                 $setOnInsert: {
                     invoiceNumber,
                     purchase: purchase._id,
@@ -263,12 +288,11 @@ const recoverMissingInvoice = async (req, res) => {
                     totalAmount,
                     paymentId: purchase.paymentId,
                     paymentOrderId: purchase.paymentOrderId,
-                    paymentStatus: "paid",
                     paymentDate
                 }
             },
             {
-                new: true,
+                returnDocument: "after",
                 upsert: true,
                 setDefaultsOnInsert: true
             }
@@ -281,7 +305,10 @@ const recoverMissingInvoice = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Recover Invoice Error:", error);
+        console.error("Recover Invoice Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         return res.status(500).json({
             success: false,
@@ -317,10 +344,9 @@ const downloadInvoicePdf = async (req, res) => {
             });
         }
 
-        if (
-            invoice.paymentStatus !== "paid" ||
-            invoice.currency !== "INR"
-        ) {
+        if (!["paid", "partially_refunded", "refunded"].includes(
+            invoice.paymentStatus
+        ) || invoice.currency !== "INR") {
             return res.status(400).json({
                 success: false,
                 message: "This invoice is not eligible for download"
@@ -582,7 +608,7 @@ const downloadInvoicePdf = async (req, res) => {
         // PAYMENT SUMMARY
         // ======================================
 
-        const summaryY = 600;
+        const summaryY = 570;
 
         doc
             .fillColor("#777777")
@@ -613,23 +639,39 @@ const downloadInvoicePdf = async (req, res) => {
             );
 
         doc
-            .roundedRect(310, summaryY + 60, 240, 55, 7)
+            .fillColor("#777777")
+            .text("Refunded", 340, summaryY + 54);
+
+        doc
+            .fillColor("#263b2e")
+            .text(
+                formatAmount(invoice.refundedAmount),
+                450,
+                summaryY + 54,
+                { width: 100, align: "right", lineBreak: false }
+            );
+
+        doc
+            .roundedRect(310, summaryY + 82, 240, 48, 7)
             .fill("#183b2a");
 
         doc
             .fillColor("#e8c987")
             .font("Helvetica-Bold")
-            .fontSize(10)
-            .text("TOTAL PAID", 325, summaryY + 82);
+            .fontSize(9)
+            .text("NET PAID", 325, summaryY + 100);
 
         doc
             .fillColor("#ffffff")
             .font("Helvetica-Bold")
-            .fontSize(15)
+            .fontSize(13)
             .text(
-                formatAmount(invoice.totalAmount),
+                formatAmount(
+                    invoice.netPaidAmount ??
+                    Number(invoice.totalAmount) - Number(invoice.refundedAmount || 0)
+                ),
                 410,
-                summaryY + 79,
+                summaryY + 97,
                 { width: 125, align: "right", lineBreak: false }
             );
 
@@ -637,15 +679,27 @@ const downloadInvoicePdf = async (req, res) => {
         // PAYMENT STATUS
         // ======================================
 
-        doc
-            .roundedRect(left, 685, 160, 32, 6)
-            .fill("#e7f3e9");
+        const paymentStatusLabel = invoice.paymentStatus === "refunded"
+            ? "REFUNDED"
+            : invoice.paymentStatus === "partially_refunded"
+                ? "PARTIALLY REFUNDED"
+                : "PAYMENT SUCCESSFUL";
+        const paymentStatusColor = invoice.paymentStatus === "paid"
+            ? "#e7f3e9"
+            : "#fff1df";
+        const paymentStatusTextColor = invoice.paymentStatus === "paid"
+            ? "#216b36"
+            : "#8a4c13";
 
         doc
-            .fillColor("#216b36")
+            .roundedRect(left, 708, 190, 27, 6)
+            .fill(paymentStatusColor);
+
+        doc
+            .fillColor(paymentStatusTextColor)
             .font("Helvetica-Bold")
-            .fontSize(9)
-            .text("PAYMENT SUCCESSFUL", left + 12, 697);
+            .fontSize(8)
+            .text(paymentStatusLabel, left + 12, 717);
 
         // ======================================
         // RAZORPAY REFERENCES

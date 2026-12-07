@@ -3,6 +3,15 @@ const mongoose = require("mongoose");
 
 const Package = require("../models/Package");
 const ClientPackagePurchase = require("../models/ClientPackagePurchase");
+const {
+    getEntitlementContext
+} = require("../services/entitlementService");
+const {
+    getFeatureMinimumTier
+} = require("../config/subscriptionTiers");
+const {
+    getTherapistAnalytics
+} = require("../services/therapistAnalyticsService");
 
 // ==========================================
 // CREATE A PENDING PACKAGE PURCHASE
@@ -130,108 +139,32 @@ const getTherapistPackagePurchases = async (req, res) => {
 
 const getTherapistFinancialAnalytics = async (req, res) => {
     try {
-        const purchases = await ClientPackagePurchase.find({
-            therapist: req.therapistId
-        })
-            .select("packageSnapshot status createdAt paymentVerifiedAt");
+        const { effectiveTier, featureKeys } =
+            await getEntitlementContext(req.therapistId);
+        const basicAccess =
+            featureKeys.includes("analytics.basic") &&
+            featureKeys.includes("financial.basic");
+        if (!basicAccess) {
+            return res.status(403).json({
+                code: "UPGRADE_REQUIRED",
+                feature: "analytics.basic",
+                currentTier: effectiveTier.id,
+                requiredTier: getFeatureMinimumTier("analytics.basic"),
+                message: "Basic analytics are not available on your current plan."
+            });
+        }
 
-        const paidPurchases = purchases.filter(
-            purchase => purchase.status === "paid"
+        const analytics = await getTherapistAnalytics(
+            req.therapistId,
+            req.query,
+            featureKeys.includes("analytics.advanced")
         );
-
-        const pendingPurchases = purchases.filter(
-            purchase => purchase.status === "pending"
-        );
-
-        const failedPurchases = purchases.filter(
-            purchase => purchase.status === "failed"
-        );
-
-        const totalRevenue = paidPurchases.reduce(
-            (total, purchase) => {
-                return total + (
-                    Number(purchase.packageSnapshot?.price) || 0
-                );
-            },
-            0
-        );
-
-        const pendingRevenue = pendingPurchases.reduce(
-            (total, purchase) => {
-                return total + (
-                    Number(purchase.packageSnapshot?.price) || 0
-                );
-            },
-            0
-        );
-
-        // MONTHLY REVENUE FOR THE CURRENT YEAR
-
-        const currentYear = new Date().getFullYear();
-
-        const monthlyRevenue = Array.from(
-            { length: 12 },
-            (_, index) => ({
-                month: new Date(
-                    currentYear,
-                    index,
-                    1
-                ).toLocaleString("en-IN", {
-                    month: "short"
-                }),
-                revenue: 0,
-                purchases: 0
-            })
-        );
-
-        paidPurchases.forEach(purchase => {
-            const paymentDate =
-                purchase.paymentVerifiedAt ||
-                purchase.createdAt;
-
-            if (!paymentDate) return;
-
-            const date = new Date(paymentDate);
-
-            if (date.getFullYear() !== currentYear) return;
-
-            const monthIndex = date.getMonth();
-
-            monthlyRevenue[monthIndex].revenue +=
-                Number(purchase.packageSnapshot?.price) || 0;
-
-            monthlyRevenue[monthIndex].purchases += 1;
-        });
-
-        // PAYMENT STATUS BREAKDOWN
-
-        const paymentBreakdown = {
-            paid: paidPurchases.length,
-            pending: pendingPurchases.length,
-            failed: failedPurchases.length,
-            other: purchases.length -
-                paidPurchases.length -
-                pendingPurchases.length -
-                failedPurchases.length
-        };
-
-        // RESPONSE
-
+        if (analytics.error) {
+            return res.status(400).json({ message: analytics.error });
+        }
         return res.status(200).json({
-            message: "Financial analytics fetched successfully",
-
-            overview: {
-                totalRevenue,
-                pendingRevenue,
-                totalPurchases: purchases.length,
-                successfulPayments: paidPurchases.length,
-                pendingPayments: pendingPurchases.length,
-                failedPayments: failedPurchases.length
-            },
-
-            monthlyRevenue,
-
-            paymentBreakdown
+            message: "Therapist analytics fetched successfully",
+            ...analytics
         });
 
     } catch (error) {

@@ -69,7 +69,10 @@ const createInvitation = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Create Invitation Error:", error);
+        console.error("Create Invitation Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to create client invitation"
@@ -129,7 +132,10 @@ const verifyInvitation = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Verify Invitation Error:", error);
+        console.error("Verify Invitation Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to verify invitation"

@@ -1,494 +1,453 @@
-
-import { useEffect, useState } from "react";
-
+import { memo, useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-    IndianRupee,
-    CreditCard,
+    AlertCircle,
+    ArrowUpRight,
+    CalendarDays,
     CheckCircle,
     Clock,
-    AlertCircle,
+    Package,
     RefreshCw,
     TrendingUp,
-    Wallet,
-    Download
+    Users,
+    IndianRupee
 } from "lucide-react";
-
 import {
-    ResponsiveContainer,
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
     CartesianGrid,
+    Line,
+    LineChart,
+    ResponsiveContainer,
     Tooltip,
-    PieChart,
-    Pie,
-    Cell,
-    Legend
+    XAxis,
+    YAxis
 } from "recharts";
+import API_URL from "../services/api";
+import { authenticatedFetch } from "../services/authSession";
 
-const API_URL = "http://localhost:5000/api";
+const RANGE_OPTIONS = [
+    { value: "7d", label: "Last 7 days" },
+    { value: "30d", label: "Last 30 days" },
+    { value: "3m", label: "Last 3 months" },
+    { value: "6m", label: "Last 6 months" },
+    { value: "12m", label: "Last 12 months" },
+    { value: "custom", label: "Custom range" }
+];
 
-const COLORS = ["#d6ad63", "#8b9d83", "#c77d6b", "#718096"];
+function formatAmount(amount) {
+    return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 0
+    }).format(Number(amount) || 0);
+}
+
+function formatMonth(month) {
+    if (!month) return "";
+    const date = new Date(`${month}-01T00:00:00.000Z`);
+    return date.toLocaleDateString("en-IN", {
+        month: "short",
+        year: "2-digit",
+        timeZone: "UTC"
+    });
+}
+
+const MetricCard = memo(function MetricCard({ icon: Icon, label, value, detail }) {
+    return (
+        <article className="analytics-metric-card">
+            <div className="analytics-metric-top">
+                <span>{label}</span>
+                <Icon size={20} />
+            </div>
+            <strong>{value}</strong>
+            {detail && <small>{detail}</small>}
+        </article>
+    );
+});
+
+const ChartEmpty = memo(function ChartEmpty({ children }) {
+    return <div className="analytics-chart-empty">{children}</div>;
+});
 
 function TherapistFinancialAnalytics() {
+    const [range, setRange] = useState("30d");
+    const [startDate, setStartDate] = useState("");
+    const [endDate, setEndDate] = useState("");
     const [analytics, setAnalytics] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [upgradeRequired, setUpgradeRequired] = useState(false);
 
-    const fetchAnalytics = async () => {
+    const fetchAnalytics = useCallback(async (filters) => {
         try {
-            setLoading(true);
-            setError("");
+            const params = new URLSearchParams({ range: filters.range });
+            if (filters.range === "custom") {
+                params.set("startDate", filters.startDate);
+                params.set("endDate", filters.endDate);
+            }
 
-            const token = localStorage.getItem("unfazedToken");
-
-            const response = await fetch(
-                `${API_URL}/client-package-purchases/therapist-analytics`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
+            const response = await authenticatedFetch(
+                "therapist",
+                `${API_URL}/analytics/dashboard?${params.toString()}`,
+                { method: "GET" }
             );
-
             const data = await response.json();
 
             if (!response.ok) {
-                throw new Error(
-                    data.message || "Unable to fetch financial analytics"
-                );
+                setUpgradeRequired(data.code === "UPGRADE_REQUIRED");
+                throw new Error(data.message || "Unable to fetch analytics");
             }
 
             setAnalytics(data);
-
-        } catch (err) {
-            setError(err.message);
+        } catch (requestError) {
+            setError(requestError.message);
         } finally {
             setLoading(false);
         }
-    };
-
-    useEffect(() => {
-        fetchAnalytics();
     }, []);
 
-    const formatAmount = (amount) => {
-        return new Intl.NumberFormat("en-IN", {
-            style: "currency",
-            currency: "INR",
-            maximumFractionDigits: 0
-        }).format(amount || 0);
+    useEffect(() => {
+        // This effect initializes state from asynchronous API results.
+        // oxlint-disable-next-line react/set-state-in-effect
+        fetchAnalytics({ range: "30d", startDate: "", endDate: "" });
+    }, [fetchAnalytics]);
+
+    const requestAnalytics = (filters) => {
+        setLoading(true);
+        setError("");
+        setUpgradeRequired(false);
+        fetchAnalytics(filters);
     };
 
-    // CSV DOWNLOAD HELPER
-    const downloadCSV = (filename, rows) => {
-        if (!rows || rows.length === 0) {
-            alert("No data available to export.");
+    const handleFilterSubmit = (event) => {
+        event.preventDefault();
+        if (range === "custom" && (!startDate || !endDate)) {
+            setError("Choose both a start date and an end date.");
             return;
         }
-
-        const csvContent = rows
-            .map(row =>
-                row.map(value => {
-                    const safeValue = String(value ?? "");
-                    return `"${safeValue.replace(/"/g, '""')}"`;
-                }).join(",")
-            )
-            .join("\n");
-
-        const blob = new Blob(
-            ["\uFEFF" + csvContent],
-            { type: "text/csv;charset=utf-8;" }
-        );
-
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-
-        link.href = url;
-        link.download = filename;
-
-        document.body.appendChild(link);
-        link.click();
-
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        requestAnalytics({ range, startDate, endDate });
     };
 
-    // EXPORT MONTHLY REVENUE
-    const exportMonthlyRevenue = () => {
-        const monthlyRevenue = analytics?.monthlyRevenue || [];
-
-        const rows = [
-            ["UNFAZED - MONTHLY REVENUE REPORT"],
-            ["Month", "Revenue (INR)", "Number of Purchases"],
-            ...monthlyRevenue.map(item => [
-                item.month,
-                item.revenue || 0,
-                item.purchases || 0
-            ])
-        ];
-
-        downloadCSV("UNFAZED_Monthly_Revenue_Report.csv", rows);
-    };
-
-    // EXPORT PAYMENT SUMMARY
-    const exportPaymentSummary = () => {
-        const overview = analytics?.overview || {};
-        const breakdown = analytics?.paymentBreakdown || {};
-
-        const rows = [
-            ["UNFAZED - PAYMENT SUMMARY REPORT"],
-            ["Metric", "Value"],
-            ["Total Revenue (INR)", overview.totalRevenue || 0],
-            ["Pending Revenue (INR)", overview.pendingRevenue || 0],
-            ["Total Purchases", overview.totalPurchases || 0],
-            ["Successful Payments", breakdown.paid || 0],
-            ["Pending Payments", breakdown.pending || 0],
-            ["Failed Payments", breakdown.failed || 0],
-            ["Other Payments", breakdown.other || 0]
-        ];
-
-        downloadCSV("UNFAZED_Payment_Summary_Report.csv", rows);
-    };
-
-    if (loading) {
-        return (
-            <div className="financial-loading">
-                Loading financial analytics...
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="financial-page">
-                <div className="payment-error">
-                    {error}
-                </div>
-
-                <button
-                    className="payment-refresh-btn"
-                    onClick={fetchAnalytics}
-                >
-                    <RefreshCw size={16} />
-                    Try Again
-                </button>
-            </div>
-        );
-    }
-
-    if (!analytics) return null;
-
-    const overview = analytics.overview || {};
-    const monthlyRevenue = analytics.monthlyRevenue || [];
-    const breakdown = analytics.paymentBreakdown || {};
-
-    const paymentData = [
+    const overview = analytics?.overview || {};
+    const packageSales = analytics?.packageSales || {};
+    const appointments = [
         {
-            name: "Paid",
-            value: breakdown.paid || 0
+            label: "Total",
+            value: overview.totalAppointments || 0,
+            icon: CalendarDays
         },
         {
-            name: "Pending",
-            value: breakdown.pending || 0
+            label: "Completed",
+            value: overview.completedAppointments || 0,
+            icon: CheckCircle
         },
         {
-            name: "Failed",
-            value: breakdown.failed || 0
+            label: "Cancelled",
+            value: overview.cancelledAppointments || 0,
+            icon: AlertCircle
         },
         {
-            name: "Other",
-            value: breakdown.other || 0
+            label: "Upcoming",
+            value: overview.upcomingAppointments || 0,
+            icon: Clock
         }
-    ].filter(item => item.value > 0);
+    ];
+    const noAnalyticsData =
+        !overview.totalPurchases &&
+        !overview.totalAppointments &&
+        !overview.totalActiveClients;
 
     return (
-        <div className="financial-page">
-
-            {/* HEADER */}
-
-            <div className="financial-header">
+        <main className="analytics-page">
+            <header className="analytics-header">
                 <div>
-                    <p className="payment-eyebrow">
-                        FINANCIAL OVERVIEW
-                    </p>
-
-                    <h1>Financial Analytics</h1>
-
-                    <p>
-                        Understand your revenue and payment performance.
-                    </p>
+                    <p className="analytics-eyebrow">PRACTICE INSIGHTS</p>
+                    <h1>Analytics Dashboard</h1>
+                    <p>Revenue, client growth, and appointment performance.</p>
                 </div>
+                <Link to="/subscription" className="analytics-plan-link">
+                    Subscription plans <ArrowUpRight size={16} />
+                </Link>
+            </header>
 
-                <button
-                    className="payment-refresh-btn"
-                    onClick={fetchAnalytics}
-                >
-                    <RefreshCw size={17} />
-                    Refresh
+            <form className="analytics-filter-bar" onSubmit={handleFilterSubmit}>
+                <label>
+                    Date range
+                    <select
+                        value={range}
+                        onChange={(event) => setRange(event.target.value)}
+                    >
+                        {RANGE_OPTIONS.map((option) => (
+                            <option value={option.value} key={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                {range === "custom" && (
+                    <>
+                        <label>
+                            Start date
+                            <input
+                                type="date"
+                                value={startDate}
+                                onChange={(event) => setStartDate(event.target.value)}
+                                required
+                            />
+                        </label>
+                        <label>
+                            End date
+                            <input
+                                type="date"
+                                value={endDate}
+                                onChange={(event) => setEndDate(event.target.value)}
+                                required
+                            />
+                        </label>
+                    </>
+                )}
+                <button type="submit" disabled={loading}>
+                    <RefreshCw size={16} />
+                    {loading ? "Loading..." : "Apply filters"}
                 </button>
-            </div>
+                {analytics?.period && (
+                    <span className="analytics-period-label">
+                        {analytics.period.startDate} – {analytics.period.endDate}
+                    </span>
+                )}
+            </form>
 
-            {/* EXPORT REPORTS */}
-
-            <div className="financial-export-actions">
-
-                <button
-                    className="financial-export-btn"
-                    onClick={exportMonthlyRevenue}
-                >
-                    <Download size={17} />
-                    Export Monthly Revenue
-                </button>
-
-                <button
-                    className="financial-export-btn"
-                    onClick={exportPaymentSummary}
-                >
-                    <Download size={17} />
-                    Export Payment Summary
-                </button>
-
-            </div>
-
-            {/* SUMMARY CARDS */}
-
-            <div className="financial-summary-grid">
-
-                <div className="financial-card">
-                    <div className="financial-card-icon">
-                        <IndianRupee />
-                    </div>
-
-                    <span>Total Revenue</span>
-
-                    <h2>
-                        {formatAmount(overview.totalRevenue)}
-                    </h2>
-
-                    <small>Successful payments only</small>
+            {error && (
+                <div className="analytics-message error">
+                    <span>{error}</span>
+                    {upgradeRequired && (
+                        <Link to="/subscription">View available plans</Link>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => requestAnalytics({
+                            range,
+                            startDate,
+                            endDate
+                        })}
+                    >
+                        Retry
+                    </button>
                 </div>
+            )}
 
-                <div className="financial-card">
-                    <div className="financial-card-icon">
-                        <Wallet />
-                    </div>
-
-                    <span>Pending Revenue</span>
-
-                    <h2>
-                        {formatAmount(overview.pendingRevenue)}
-                    </h2>
-
-                    <small>Awaiting successful payment</small>
-                </div>
-
-                <div className="financial-card">
-                    <div className="financial-card-icon">
-                        <CreditCard />
-                    </div>
-
-                    <span>Total Purchases</span>
-
-                    <h2>
-                        {overview.totalPurchases || 0}
-                    </h2>
-
-                    <small>All package purchase records</small>
-                </div>
-
-                <div className="financial-card">
-                    <div className="financial-card-icon">
-                        <TrendingUp />
-                    </div>
-
-                    <span>Successful Payments</span>
-
-                    <h2>
-                        {overview.successfulPayments || 0}
-                    </h2>
-
-                    <small>Completed transactions</small>
-                </div>
-
-            </div>
-
-            {/* PAYMENT STATUS CARDS */}
-
-            <div className="financial-status-grid">
-
-                <div className="financial-status-card">
-                    <CheckCircle size={21} />
-
+            {analytics?.upgradeRequired && (
+                <div className="analytics-upgrade-notice">
                     <div>
-                        <span>Paid</span>
-                        <h3>{breakdown.paid || 0}</h3>
+                        <strong>Advanced analytics are available on an upgraded plan.</strong>
+                        <p>{analytics.upgradeRequired.message}</p>
                     </div>
+                    <Link to="/subscription">
+                        Compare plans <ArrowUpRight size={16} />
+                    </Link>
                 </div>
+            )}
 
-                <div className="financial-status-card">
-                    <Clock size={21} />
-
-                    <div>
-                        <span>Pending</span>
-                        <h3>{breakdown.pending || 0}</h3>
-                    </div>
-                </div>
-
-                <div className="financial-status-card">
-                    <AlertCircle size={21} />
-
-                    <div>
-                        <span>Failed</span>
-                        <h3>{breakdown.failed || 0}</h3>
-                    </div>
-                </div>
-
-            </div>
-
-            {/* CHARTS */}
-
-            <div className="financial-charts-grid">
-
-                {/* MONTHLY REVENUE */}
-
-                <div className="financial-chart-card">
-
-                    <div className="financial-chart-heading">
-                        <div>
-                            <h2>Monthly Revenue</h2>
-
-                            <p>
-                                Revenue generated during the current year
-                            </p>
+            {loading && !analytics ? (
+                <div className="analytics-loading">Loading your analytics…</div>
+            ) : analytics ? (
+                <>
+                    {noAnalyticsData && (
+                        <div className="analytics-empty-state">
+                            No practice activity was found for this date range. Your dashboard will populate as clients, appointments, and package purchases are added.
                         </div>
-                    </div>
+                    )}
 
-                    <div className="financial-chart">
-                        <ResponsiveContainer width="100%" height="100%">
+                    <section className="analytics-metrics-grid">
+                        <MetricCard
+                            icon={IndianRupee}
+                            label="Captured revenue"
+                            value={formatAmount(overview.totalRevenue)}
+                            detail="Verified payments in selected period"
+                        />
+                        <MetricCard
+                            icon={Users}
+                            label="Active clients"
+                            value={overview.totalActiveClients || 0}
+                            detail={`${overview.newClients || 0} new in selected period`}
+                        />
+                        <MetricCard
+                            icon={Package}
+                            label="Successful package sales"
+                            value={packageSales.successfulSales || 0}
+                            detail={`${packageSales.totalPurchases || 0} purchase records`}
+                        />
+                        <MetricCard
+                            icon={TrendingUp}
+                            label="No-show rate"
+                            value={`${Number(overview.noShowRate || 0).toFixed(1)}%`}
+                            detail={`${overview.noShowAppointments || 0} no-show appointments`}
+                        />
+                    </section>
 
-                            <BarChart data={monthlyRevenue}>
-
-                                <CartesianGrid
-                                    strokeDasharray="3 3"
-                                    stroke="#35443a"
-                                    vertical={false}
-                                />
-
-                                <XAxis
-                                    dataKey="month"
-                                    stroke="#a5afa7"
-                                    tick={{ fontSize: 12 }}
-                                />
-
-                                <YAxis
-                                    stroke="#a5afa7"
-                                    tickFormatter={(value) => `₹${value}`}
-                                    tick={{ fontSize: 11 }}
-                                />
-
-                                <Tooltip
-                                    formatter={(value) => [
-                                        formatAmount(value),
-                                        "Revenue"
-                                    ]}
-                                    contentStyle={{
-                                        background: "#17221b",
-                                        border: "1px solid #35443a",
-                                        borderRadius: "10px",
-                                        color: "#ffffff"
-                                    }}
-                                />
-
-                                <Bar
-                                    dataKey="revenue"
-                                    fill="#d6ad63"
-                                    radius={[6, 6, 0, 0]}
-                                    maxBarSize={45}
-                                />
-
-                            </BarChart>
-
-                        </ResponsiveContainer>
-                    </div>
-
-                </div>
-
-                {/* PAYMENT BREAKDOWN */}
-
-                <div className="financial-chart-card">
-
-                    <div className="financial-chart-heading">
-                        <div>
-                            <h2>Payment Breakdown</h2>
-
-                            <p>
-                                Distribution of purchase statuses
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="financial-pie-chart">
-
-                        {paymentData.length === 0 ? (
-
-                            <div className="financial-no-data">
-                                No payment records available.
+                    <section className="analytics-section">
+                        <div className="analytics-section-heading">
+                            <div>
+                                <p className="analytics-eyebrow">APPOINTMENTS</p>
+                                <h2>Appointment activity</h2>
                             </div>
+                        </div>
+                        <div className="analytics-appointment-grid">
+                            {appointments.map(({ label, value, icon }) => (
+                                <MetricCard
+                                    key={label}
+                                    icon={icon}
+                                    label={label}
+                                    value={value}
+                                />
+                            ))}
+                        </div>
+                    </section>
 
-                        ) : (
+                    {analytics.advancedAvailable ? (
+                        <section className="analytics-chart-grid">
+                            <article className="analytics-panel">
+                                <div className="analytics-section-heading">
+                                    <div>
+                                        <p className="analytics-eyebrow">REVENUE</p>
+                                        <h2>Monthly captured revenue</h2>
+                                    </div>
+                                </div>
+                                {analytics.monthlyRevenue?.length ? (
+                                    <div className="analytics-chart">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <LineChart data={analytics.monthlyRevenue}>
+                                                <CartesianGrid stroke="#35443a" strokeDasharray="3 3" />
+                                                <XAxis
+                                                    dataKey="month"
+                                                    tickFormatter={formatMonth}
+                                                    stroke="#a9afa7"
+                                                />
+                                                <YAxis
+                                                    stroke="#a9afa7"
+                                                    tickFormatter={(value) => `₹${value}`}
+                                                />
+                                                <Tooltip
+                                                    labelFormatter={formatMonth}
+                                                    formatter={(value) => [formatAmount(value), "Revenue"]}
+                                                    contentStyle={{
+                                                        background: "#17221b",
+                                                        border: "1px solid #35443a",
+                                                        borderRadius: 9
+                                                    }}
+                                                />
+                                                <Line
+                                                    type="monotone"
+                                                    dataKey="revenue"
+                                                    stroke="#d6ad63"
+                                                    strokeWidth={3}
+                                                    dot={{ fill: "#d6ad63", r: 4 }}
+                                                />
+                                            </LineChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                ) : (
+                                    <ChartEmpty>No captured revenue in this period.</ChartEmpty>
+                                )}
+                            </article>
 
-                            <ResponsiveContainer width="100%" height="100%">
+                            <article className="analytics-panel">
+                                <div className="analytics-section-heading">
+                                    <div>
+                                        <p className="analytics-eyebrow">CLIENTS</p>
+                                        <h2>Client growth</h2>
+                                    </div>
+                                </div>
+                                {analytics.clientGrowth?.length ? (
+                                    <div className="analytics-chart">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <LineChart data={analytics.clientGrowth}>
+                                                <CartesianGrid stroke="#35443a" strokeDasharray="3 3" />
+                                                <XAxis
+                                                    dataKey="month"
+                                                    tickFormatter={formatMonth}
+                                                    stroke="#a9afa7"
+                                                />
+                                                <YAxis allowDecimals={false} stroke="#a9afa7" />
+                                                <Tooltip
+                                                    labelFormatter={formatMonth}
+                                                    contentStyle={{
+                                                        background: "#17221b",
+                                                        border: "1px solid #35443a",
+                                                        borderRadius: 9
+                                                    }}
+                                                />
+                                                <Line
+                                                    type="monotone"
+                                                    dataKey="newClients"
+                                                    name="New clients"
+                                                    stroke="#8b9d83"
+                                                    strokeWidth={3}
+                                                    dot={{ fill: "#8b9d83", r: 4 }}
+                                                />
+                                            </LineChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                ) : (
+                                    <ChartEmpty>No new clients in this period.</ChartEmpty>
+                                )}
+                            </article>
+                        </section>
+                    ) : (
+                        <section className="analytics-locked-panel">
+                            <TrendingUp size={24} />
+                            <div>
+                                <h2>Monthly trends and package breakdown</h2>
+                                <p>Upgrade to access revenue and client-growth charts with detailed package sales.</p>
+                            </div>
+                            <Link to="/subscription">Explore plans <ArrowUpRight size={16} /></Link>
+                        </section>
+                    )}
 
-                                <PieChart>
-
-                                    <Pie
-                                        data={paymentData}
-                                        dataKey="value"
-                                        nameKey="name"
-                                        cx="50%"
-                                        cy="45%"
-                                        innerRadius={60}
-                                        outerRadius={95}
-                                        paddingAngle={4}
-                                    >
-
-                                        {paymentData.map((entry, index) => (
-                                            <Cell
-                                                key={entry.name}
-                                                fill={COLORS[index]}
-                                            />
-                                        ))}
-
-                                    </Pie>
-
-                                    <Tooltip
-                                        contentStyle={{
-                                            background: "#17221b",
-                                            border: "1px solid #35443a",
-                                            borderRadius: "10px",
-                                            color: "#ffffff"
-                                        }}
-                                    />
-
-                                    <Legend
-                                        verticalAlign="bottom"
-                                    />
-
-                                </PieChart>
-
-                            </ResponsiveContainer>
-
+                    <section className="analytics-package-panel">
+                        <div className="analytics-section-heading">
+                            <div>
+                                <p className="analytics-eyebrow">PACKAGE SALES</p>
+                                <h2>Purchase summary</h2>
+                            </div>
+                        </div>
+                        <div className="analytics-package-summary">
+                            <span>Total purchases <strong>{packageSales.totalPurchases || 0}</strong></span>
+                            <span>Paid purchases <strong>{analytics.paymentBreakdown?.paid || 0}</strong></span>
+                            <span>Pending <strong>{packageSales.pendingPurchases || 0}</strong></span>
+                            <span>Failed <strong>{packageSales.failedPurchases || 0}</strong></span>
+                            <span>Refunded <strong>{packageSales.refundedPurchases || 0}</strong></span>
+                            <span>Active packages <strong>{overview.activePackages || 0}</strong></span>
+                        </div>
+                        {analytics.advancedAvailable && (
+                            analytics.packageSales?.byPackage?.length ? (
+                                <div className="analytics-package-table-wrap">
+                                    <table className="analytics-package-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Package</th>
+                                                <th>Successful sales</th>
+                                                <th>Captured revenue</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {analytics.packageSales.byPackage.map((item) => (
+                                                <tr key={item.packageName}>
+                                                    <td>{item.packageName}</td>
+                                                    <td>{item.sales}</td>
+                                                    <td>{formatAmount(item.revenue)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <ChartEmpty>No package sales in this period.</ChartEmpty>
+                            )
                         )}
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
+                    </section>
+                </>
+            ) : null}
+        </main>
     );
 }
 

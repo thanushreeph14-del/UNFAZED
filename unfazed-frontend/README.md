@@ -1,16 +1,73 @@
-# React + Vite
+# UNFAZED
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**Therapist Practice Management Platform**
 
-Currently, two official plugins are available:
+UNFAZED is a full-stack web application built to manage therapy practices through a centralized digital platform. It provides separate interfaces for therapists and clients, supporting client management, appointment scheduling, clinical documentation, therapy packages, payments and practice analytics.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Overview
 
-## React Compiler
+Managing a therapy practice involves multiple activities, including maintaining client records, scheduling appointments, documenting sessions and tracking payments.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+UNFAZED brings these workflows together in one application.
 
-## Expanding the Oxlint configuration
+The platform includes two role-based portals:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+- **Therapist Portal** – Manage clients, appointments, clinical records, enquiries, therapy packages and practice operations.
+- **Client Portal** – Access appointments, complete intake and consent forms, purchase therapy packages and communicate with the therapist.
+
+## Features
+
+### Authentication & Security
+- Therapist and client authentication
+- Protected application routes
+- Role-based authorization
+- Password hashing
+- Secure session management
+- Refresh-token rotation
+- Request validation and rate limiting
+
+### Therapist Management
+- Therapist profile and public profile management
+- Client registration and invitations
+- Client enquiry management
+- Client intake and consent records
+- Appointment scheduling and status management
+- Clinical notes with General, SOAP and DAP templates
+- Client messaging and notifications
+
+### Client Portal
+- Client dashboard
+- Appointment management
+- Intake and consent forms
+- Therapy package browsing and purchasing
+- Payment history and invoices
+- Shared clinical notes
+- Notifications and messaging
+
+### Payments & Finance
+- Razorpay payment integration
+- Payment order creation and verification
+- Therapy package purchases
+- Invoice generation
+- Refund management
+- Financial summaries
+
+### Practice Management
+- Subscription plan management
+- Active-client capacity tracking
+- Feature-based access control
+- Practice analytics
+- Appointment reminders
+- Email and WhatsApp integration points
+
+## Technology Stack
+
+| Category | Technology |
+|---|---|
+| Frontend | React, Vite |
+| Programming Language | JavaScript |
+| Styling | CSS |
+| Backend | Node.js, Express.js |
+| Database | MongoDB |
+| ODM | Mongoose |
+| Authentication

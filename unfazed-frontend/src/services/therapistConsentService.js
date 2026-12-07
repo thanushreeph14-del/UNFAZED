@@ -1,24 +1,13 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 // Get consent details for a specific client
 export const getClientConsent = async (clientId) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    if (!token) {
-        throw new Error(
-            "Please log in as a therapist to view consent details"
-        );
-    }
-
-    const response = await fetch(
+    const response = await authenticatedFetch(
+        "therapist",
         `${API_URL}/therapist-consent/${clientId}`,
-        {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        }
+        { method: "GET" }
     );
 
     const data = await response.json();

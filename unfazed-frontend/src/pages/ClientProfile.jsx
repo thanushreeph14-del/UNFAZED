@@ -13,7 +13,9 @@ import {
     Send,
     Copy,
     CheckCircle,
-    ShieldCheck
+    ShieldCheck,
+    FileText,
+    AlertCircle
 } from "lucide-react";
 
 import { getMyClients } from "../services/clientService";
@@ -46,7 +48,6 @@ function ClientProfile() {
                 } else {
                     setClient(selectedClient);
                 }
-
             } catch (err) {
                 setError(
                     err.message || "Unable to load client profile."
@@ -64,15 +65,14 @@ function ClientProfile() {
             setInviting(true);
             setInvitationMessage("");
             setInvitationLink("");
+            setCopied(false);
 
             const data = await createClientInvitation(id);
 
             setInvitationLink(data.invitationLink);
-
             setInvitationMessage(
                 "Invitation link created successfully!"
             );
-
         } catch (err) {
             setInvitationMessage(
                 err.message || "Unable to create invitation."
@@ -83,11 +83,17 @@ function ClientProfile() {
     };
 
     const handleCopyInvitation = async () => {
+        if (!invitationLink) return;
+
         try {
             await navigator.clipboard.writeText(invitationLink);
+
             setCopied(true);
-            setInvitationMessage("Invitation link copied successfully!");
-        } catch (err) {
+            setInvitationMessage(
+                "Invitation link copied successfully!"
+            );
+        } catch {
+            setCopied(false);
             setInvitationMessage(
                 "Unable to copy automatically. Please copy the link manually."
             );
@@ -117,7 +123,7 @@ function ClientProfile() {
     return (
         <div className="clients-page client-profile-page">
 
-            {/* Profile Actions */}
+            {/* PROFILE ACTIONS */}
             <div className="client-profile-actions">
 
                 <Link
@@ -129,6 +135,7 @@ function ClientProfile() {
                 </Link>
 
                 <div className="client-profile-action-buttons">
+
                     <Link
                         to={`/clients/${id}/intake`}
                         className="intake-open-button"
@@ -144,11 +151,19 @@ function ClientProfile() {
                         <ShieldCheck size={18} />
                         Consent & Privacy
                     </Link>
-                </div>
 
+                    <Link
+                        to={`/clients/${id}/notes`}
+                        className="intake-open-button clinical-notes-open-button"
+                    >
+                        <FileText size={18} />
+                        Open Clinical Notes
+                    </Link>
+
+                </div>
             </div>
 
-            {/* Client Header */}
+            {/* CLIENT HEADER */}
             <div className="client-profile-header">
 
                 <div className="client-profile-avatar">
@@ -166,7 +181,7 @@ function ClientProfile() {
 
             </div>
 
-            {/* Personal Information */}
+            {/* PERSONAL INFORMATION */}
             <div className="client-profile-card">
 
                 <h2>Personal Information</h2>
@@ -217,18 +232,26 @@ function ClientProfile() {
                 </div>
             </div>
 
-            {/* Client Invitation */}
-            <div className="client-profile-card">
+            {/* CLIENT PORTAL INVITATION */}
+            <div className="client-profile-card client-invitation-card">
 
-                <h2>Client Portal Invitation</h2>
+                <div className="invitation-heading">
+                    <div className="invitation-heading-icon">
+                        <Send size={23} />
+                    </div>
 
-                <p>
-                    Generate a secure invitation link for this client
-                    to access their personal client portal.
-                </p>
+                    <div>
+                        <h2>Client Portal Invitation</h2>
+                        <p>
+                            Give your client secure access to their
+                            personal therapy portal.
+                        </p>
+                    </div>
+                </div>
 
                 <button
-                    className="intake-open-button"
+                    type="button"
+                    className="intake-open-button generate-invitation-button"
                     onClick={handleSendInvitation}
                     disabled={inviting}
                 >
@@ -240,45 +263,68 @@ function ClientProfile() {
                 </button>
 
                 {invitationMessage && (
-                    <p
+                    <div
                         className={
                             invitationLink
-                                ? "client-success"
-                                : "client-error"
+                                ? "client-success invitation-feedback"
+                                : "client-error invitation-feedback"
                         }
+                        role="status"
+                        aria-live="polite"
                     >
-                        {invitationMessage}
-                    </p>
+                        {invitationLink ? (
+                            <CheckCircle size={19} />
+                        ) : (
+                            <AlertCircle size={19} />
+                        )}
+
+                        <span>{invitationMessage}</span>
+                    </div>
                 )}
 
                 {invitationLink && (
                     <div className="client-invitation-link">
 
-                        <label>Invitation Link</label>
+                        <label htmlFor="client-invitation-url">
+                            Invitation Link
+                        </label>
 
                         <input
+                            id="client-invitation-url"
                             type="text"
                             value={invitationLink}
                             readOnly
+                            onFocus={(e) => e.target.select()}
                         />
 
                         <button
-                            className="intake-open-button"
+                            type="button"
+                            className={`intake-open-button invitation-copy-button ${
+                                copied ? "is-copied" : ""
+                            }`}
                             onClick={handleCopyInvitation}
                         >
                             {copied ? (
-                                <CheckCircle size={18} />
+                                <>
+                                    <CheckCircle size={19} />
+                                    Link Copied!
+                                </>
                             ) : (
-                                <Copy size={18} />
+                                <>
+                                    <Copy size={19} />
+                                    Copy Link
+                                </>
                             )}
-
-                            {copied ? "Copied" : "Copy Link"}
                         </button>
 
-                        <small>
-                            This invitation link expires after 48 hours.
-                            Share it only with the intended client.
-                        </small>
+                        <div className="invitation-expiry">
+                            <ShieldCheck size={17} />
+
+                            <small>
+                                This invitation link expires after 48 hours.
+                                Share it only with the intended client.
+                            </small>
+                        </div>
 
                     </div>
                 )}

@@ -1,11 +1,317 @@
 
 const crypto = require("crypto");
+const mongoose = require("mongoose");
 
 const ClientPackagePurchase = require("../models/ClientPackagePurchase");
+const Invoice = require("../models/Invoice");
 
 const {
     createInvoiceForPurchase
 } = require("../services/invoiceService");
+const {
+    notifyPaymentCaptured
+} = require("../services/notificationService");
+
+const REFUND_EVENTS = new Set([
+    "refund.created",
+    "refund.processed",
+    "refund.failed",
+    "refund.speed_changed"
+]);
+const REFUND_STATUS_PRIORITY = {
+    created: 0,
+    pending: 1,
+    failed: 2,
+    processed: 3
+};
+
+function getProviderDate(timestamp, fallback) {
+    const seconds = Number(timestamp);
+    if (!Number.isSafeInteger(seconds) || seconds <= 0) return fallback;
+    const date = new Date(seconds * 1000);
+    return Number.isNaN(date.getTime()) ? fallback : date;
+}
+
+function getRefundStatus(eventName, refundEntity) {
+    if (eventName === "refund.processed") return "processed";
+    if (eventName === "refund.failed") return "failed";
+    if (["created", "pending", "processed", "failed"].includes(refundEntity.status)) {
+        return refundEntity.status;
+    }
+    return eventName === "refund.created" ? "created" : null;
+}
+
+function getPurchaseRefundState(purchase, totalAmountPaise) {
+    const amountRefunded = purchase.refunds.reduce(
+        (total, refund) => refund.status === "processed"
+            ? total + Number(refund.amount)
+            : total,
+        0
+    );
+    const hasPendingRefund = purchase.refunds.some((refund) =>
+        ["created", "pending"].includes(refund.status)
+    );
+    const hasFailedRefund = purchase.refunds.some((refund) =>
+        refund.status === "failed"
+    );
+    const refundStatus = amountRefunded >= totalAmountPaise
+        ? "refunded"
+        : amountRefunded > 0
+            ? "partially_refunded"
+            : hasPendingRefund
+                ? "pending"
+                : hasFailedRefund
+                    ? "failed"
+                    : "none";
+
+    return { amountRefunded, refundStatus };
+}
+
+async function handleRefundWebhook(req, res, eventName) {
+    const refund = req.body?.payload?.refund?.entity;
+    const payment = req.body?.payload?.payment?.entity;
+    const paymentId = refund?.payment_id;
+    const refundId = refund?.id;
+    const amount = Number(refund?.amount);
+
+    if (
+        !refund ||
+        typeof refundId !== "string" ||
+        !/^[A-Za-z0-9_-]{1,120}$/.test(refundId) ||
+        typeof paymentId !== "string" ||
+        !/^[A-Za-z0-9_-]{1,120}$/.test(paymentId) ||
+        !Number.isSafeInteger(amount) ||
+        amount <= 0 ||
+        refund.currency !== "INR"
+    ) {
+        return res.status(400).json({
+            message: "Refund details are missing or invalid"
+        });
+    }
+
+    if (payment?.captured === false) {
+        return res.status(200).json({
+            message: "Non-captured payment refund acknowledged"
+        });
+    }
+
+    if (
+        payment?.id &&
+        payment.id !== paymentId
+    ) {
+        return res.status(400).json({
+            message: "Refund payment reference is inconsistent"
+        });
+    }
+
+    const eventId = req.headers?.["x-razorpay-event-id"];
+    if (
+        eventId !== undefined &&
+        (typeof eventId !== "string" ||
+            !/^[A-Za-z0-9_-]{1,200}$/.test(eventId))
+    ) {
+        return res.status(400).json({
+            message: "Refund event identifier is invalid"
+        });
+    }
+
+    const session = await mongoose.startSession();
+    let outcome;
+    try {
+        await session.withTransaction(async () => {
+            const purchase = await ClientPackagePurchase.findOne({
+                paymentId
+            }).session(session);
+
+            if (!purchase) {
+                outcome = { status: "missing_purchase" };
+                return;
+            }
+
+            if (!["paid", "refunded"].includes(purchase.status)) {
+                outcome = { status: "purchase_not_paid" };
+                return;
+            }
+
+            const totalAmountPaise = Math.round(
+                Number(purchase.packageSnapshot?.price) * 100
+            );
+            if (
+                !Number.isSafeInteger(totalAmountPaise) ||
+                totalAmountPaise <= 0 ||
+                (payment?.amount !== undefined &&
+                    Number(payment.amount) !== totalAmountPaise) ||
+                (payment?.currency &&
+                    payment.currency !== purchase.currency) ||
+                (payment?.order_id &&
+                    payment.order_id !== purchase.paymentOrderId) ||
+                (payment?.status &&
+                    !["captured", "refunded"].includes(payment.status))
+            ) {
+                outcome = { status: "payment_mismatch" };
+                return;
+            }
+
+            if (
+                eventId &&
+                purchase.refundWebhookEventIds.includes(eventId)
+            ) {
+                outcome = {
+                    status: "duplicate",
+                    purchase
+                };
+                return;
+            }
+
+            const incomingStatus = getRefundStatus(eventName, refund);
+            if (!incomingStatus) {
+                outcome = { status: "invalid_refund_status" };
+                return;
+            }
+
+            const now = new Date();
+            const eventAt = getProviderDate(req.body?.created_at, now);
+            const refundCreatedAt = getProviderDate(refund.created_at, eventAt);
+            let refundRecord = purchase.refunds.find(
+                (entry) => entry.refundId === refundId
+            );
+
+            if (!refundRecord) {
+                purchase.refunds.push({
+                    refundId,
+                    amount,
+                    currency: refund.currency,
+                    status: incomingStatus,
+                    createdAt: refundCreatedAt,
+                    lastEventAt: eventAt,
+                    speedRequested: String(refund.speed_requested || ""),
+                    speedProcessed: String(refund.speed_processed || "")
+                });
+                refundRecord = purchase.refunds[purchase.refunds.length - 1];
+            } else {
+                if (
+                    refundRecord.amount !== amount ||
+                    refundRecord.currency !== refund.currency
+                ) {
+                    outcome = { status: "refund_mismatch" };
+                    return;
+                }
+                if (
+                    REFUND_STATUS_PRIORITY[incomingStatus] >=
+                    REFUND_STATUS_PRIORITY[refundRecord.status]
+                ) {
+                    refundRecord.status = incomingStatus;
+                }
+                refundRecord.lastEventAt = eventAt;
+                refundRecord.speedRequested = String(
+                    refund.speed_requested || refundRecord.speedRequested || ""
+                );
+                refundRecord.speedProcessed = String(
+                    refund.speed_processed || refundRecord.speedProcessed || ""
+                );
+            }
+
+            if (eventId) purchase.refundWebhookEventIds.push(eventId);
+            if (refundRecord.status === "processed" && !refundRecord.processedAt) {
+                refundRecord.processedAt = eventAt;
+            }
+            if (refundRecord.status === "failed" && !refundRecord.failedAt) {
+                refundRecord.failedAt = eventAt;
+            }
+
+            const refundState = getPurchaseRefundState(
+                purchase,
+                totalAmountPaise
+            );
+            if (refundState.amountRefunded > totalAmountPaise) {
+                outcome = { status: "refund_total_exceeded" };
+                return;
+            }
+
+            purchase.amountRefunded = refundState.amountRefunded;
+            purchase.refundStatus = refundState.refundStatus;
+            purchase.lastRefundAt = purchase.refunds.reduce(
+                (latest, entry) =>
+                    entry.status === "processed" &&
+                    entry.processedAt &&
+                    (!latest || entry.processedAt > latest)
+                        ? entry.processedAt
+                        : latest,
+                null
+            );
+            if (refundState.amountRefunded >= totalAmountPaise) {
+                purchase.status = "refunded";
+            }
+
+            await purchase.save({ session });
+
+            const invoice = await Invoice.findOne({
+                purchase: purchase._id
+            }).session(session);
+            if (invoice) {
+                invoice.paymentStatus = purchase.status === "refunded"
+                    ? "refunded"
+                    : refundState.amountRefunded > 0
+                        ? "partially_refunded"
+                        : "paid";
+                invoice.refundStatus = purchase.refundStatus;
+                invoice.refundedAmount = refundState.amountRefunded / 100;
+                invoice.netPaidAmount = Math.max(
+                    0,
+                    Number(invoice.totalAmount) - invoice.refundedAmount
+                );
+                invoice.lastRefundAt = purchase.lastRefundAt;
+                await invoice.save({ session });
+            }
+
+            outcome = {
+                status: "processed",
+                purchase
+            };
+        }, {
+            readPreference: "primary",
+            readConcern: { level: "snapshot" },
+            writeConcern: { w: "majority" }
+        });
+    } finally {
+        await session.endSession();
+    }
+
+    if (outcome?.status === "missing_purchase") {
+        return res.status(404).json({
+            message: "Purchase record not found for refund"
+        });
+    }
+    if (outcome?.status === "purchase_not_paid") {
+        return res.status(409).json({
+            message: "Refund does not match a captured purchase"
+        });
+    }
+    if (outcome?.status === "payment_mismatch") {
+        return res.status(400).json({
+            message: "Refund payment details do not match the purchase"
+        });
+    }
+    if (
+        outcome?.status === "invalid_refund_status" ||
+        outcome?.status === "refund_mismatch" ||
+        outcome?.status === "refund_total_exceeded"
+    ) {
+        return res.status(400).json({
+            message: "Refund state is inconsistent"
+        });
+    }
+
+    if (outcome?.purchase) {
+        await createInvoiceForPurchase(outcome.purchase);
+    }
+
+    return res.status(200).json({
+        message: outcome?.status === "duplicate"
+            ? "Duplicate refund event acknowledged"
+            : "Refund event processed"
+    });
+}
 
 // ==========================================
 // VERIFY RAZORPAY WEBHOOK SIGNATURE
@@ -96,6 +402,10 @@ const handleRazorpayWebhook = async (req, res) => {
 
         const event = req.body?.event;
 
+        if (REFUND_EVENTS.has(event)) {
+            return await handleRefundWebhook(req, res, event);
+        }
+
         // ======================================
         // HANDLE PAYMENT FAILED EVENT
         // ======================================
@@ -167,10 +477,7 @@ const handleRazorpayWebhook = async (req, res) => {
         });
 
         if (!purchase) {
-            console.error(
-                "Purchase not found for order:",
-                orderId
-            );
+            console.error("Purchase not found for captured payment event");
 
             return res.status(404).json({
                 message: "Purchase record not found"
@@ -186,6 +493,7 @@ const handleRazorpayWebhook = async (req, res) => {
                 purchase.paymentId === paymentId &&
                 purchase.paymentOrderId === orderId
             ) {
+                await notifyPaymentCaptured(purchase);
                 // Recover invoice if earlier creation failed
                 const invoice =
                     await createInvoiceForPurchase(purchase);
@@ -200,10 +508,7 @@ const handleRazorpayWebhook = async (req, res) => {
                 });
             }
 
-            console.error(
-                "Payment conflict detected:",
-                orderId
-            );
+            console.error("Payment conflict detected for captured payment event");
 
             return res.status(409).json({
                 message: "Purchase was already paid using another payment"
@@ -235,10 +540,7 @@ const handleRazorpayWebhook = async (req, res) => {
             expectedAmount <= 0 ||
             Number(payment.amount) !== expectedAmount
         ) {
-            console.error(
-                "Payment amount mismatch:",
-                orderId
-            );
+            console.error("Payment amount mismatch for captured payment event");
 
             return res.status(400).json({
                 message: "Payment amount mismatch"
@@ -252,10 +554,7 @@ const handleRazorpayWebhook = async (req, res) => {
             payment.currency !== "INR" ||
             expectedCurrency !== "INR"
         ) {
-            console.error(
-                "Payment currency mismatch:",
-                orderId
-            );
+            console.error("Payment currency mismatch for captured payment event");
 
             return res.status(400).json({
                 message: "Payment currency mismatch"
@@ -281,10 +580,7 @@ const handleRazorpayWebhook = async (req, res) => {
             !Number.isInteger(totalSessions) ||
             totalSessions <= 0
         ) {
-            console.error(
-                "Invalid package snapshot:",
-                orderId
-            );
+            console.error("Invalid package snapshot for captured payment event");
 
             return res.status(400).json({
                 message: "Invalid package information"
@@ -344,6 +640,7 @@ const handleRazorpayWebhook = async (req, res) => {
                 latestPurchase.paymentId === paymentId &&
                 latestPurchase.paymentOrderId === orderId
             ) {
+                await notifyPaymentCaptured(latestPurchase);
                 const invoice =
                     await createInvoiceForPurchase(
                         latestPurchase
@@ -363,25 +660,23 @@ const handleRazorpayWebhook = async (req, res) => {
         // STEP 9: CREATE INVOICE
         // ======================================
 
+        await notifyPaymentCaptured(updatedPurchase);
+
         const invoice = await createInvoiceForPurchase(
             updatedPurchase
         );
 
-        console.log(
-            "Razorpay webhook: package activated and invoice created",
-            updatedPurchase._id,
-            invoice._id
-        );
+        console.info("Razorpay captured payment processed and invoice available");
 
         return res.status(200).json({
             message: "Payment verified, package activated and invoice generated successfully"
         });
 
     } catch (error) {
-        console.error(
-            "Razorpay webhook error:",
-            error.message
-        );
+        console.error("Razorpay webhook processing failed:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         return res.status(500).json({
             message: "Webhook processing failed"
@@ -395,5 +690,7 @@ const handleRazorpayWebhook = async (req, res) => {
 // ==========================================
 
 module.exports = {
-    handleRazorpayWebhook
+    handleRazorpayWebhook,
+    handleRefundWebhook,
+    REFUND_EVENTS
 };

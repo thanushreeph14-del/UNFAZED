@@ -15,7 +15,8 @@ import {
     Download
 } from "lucide-react";
 
-import apiRequest, {
+import {
+    apiRequest,
     getMyInvoices,
     downloadInvoicePdf
 } from "../api";
@@ -34,10 +35,8 @@ const TherapistInvoices = () => {
 
     const fetchInvoices = async () => {
         try {
-            setLoading(true);
-            setError("");
-
             const response = await getMyInvoices();
+            setError("");
             setInvoices(response.invoices || []);
         } catch (err) {
             setError(err.message || "Unable to load invoices.");
@@ -46,7 +45,15 @@ const TherapistInvoices = () => {
         }
     };
 
+    const refreshInvoices = () => {
+        setLoading(true);
+        setError("");
+        fetchInvoices();
+    };
+
     useEffect(() => {
+        // This effect initializes state from asynchronous API results.
+        // oxlint-disable-next-line react/set-state-in-effect
         fetchInvoices();
     }, []);
 
@@ -131,7 +138,7 @@ const TherapistInvoices = () => {
 
                 <button
                     className="invoice-refresh-btn"
-                    onClick={fetchInvoices}
+                    onClick={refreshInvoices}
                     disabled={loading || recovering}
                 >
                     <RefreshCw size={17} />
@@ -219,7 +226,7 @@ const TherapistInvoices = () => {
                     <div className="invoice-message invoice-error">
                         <p>{error}</p>
 
-                        <button onClick={fetchInvoices}>
+                        <button onClick={refreshInvoices}>
                             Try Again
                         </button>
                     </div>

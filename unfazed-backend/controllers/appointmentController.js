@@ -2,6 +2,21 @@ const mongoose = require("mongoose");
 
 const Appointment = require("../models/Appointment");
 const Client = require("../models/Client");
+const appointmentScheduleService = require("../services/appointmentScheduleService");
+const {
+    notifyAppointmentEvent
+} = require("../services/notificationService");
+
+function isValidTimeZone(value) {
+    if (value === undefined || value === null || value === "") return true;
+    if (typeof value !== "string" || value.length > 100) return false;
+    try {
+        new Intl.DateTimeFormat("en", { timeZone: value });
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 // Get all appointments belonging to the logged-in therapist
 const getMyAppointments = async (req, res) => {
@@ -18,7 +33,10 @@ const getMyAppointments = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Get Appointments Error:", error);
+        console.error("Get Appointments Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to fetch appointments"
@@ -34,6 +52,7 @@ const createAppointment = async (req, res) => {
             title,
             appointmentDate,
             endDate,
+            timeZone,
             appointmentType,
             notes
         } = req.body;
@@ -49,6 +68,11 @@ const createAppointment = async (req, res) => {
         if (!appointmentDate || !endDate) {
             return res.status(400).json({
                 message: "Appointment start and end times are required"
+            });
+        }
+        if (!isValidTimeZone(timeZone)) {
+            return res.status(400).json({
+                message: "Please provide a valid appointment time zone."
             });
         }
 
@@ -110,32 +134,57 @@ const createAppointment = async (req, res) => {
             });
         }
 
-        // Check that this client belongs to the logged-in therapist
-        const client = await Client.findOne({
-            _id: clientId,
-            therapist: req.therapistId
-        });
+        const reservation = await appointmentScheduleService.withAppointmentScheduleLock(
+            req.therapistId,
+            async (session) => {
+                const client = await Client.findOne({
+                    _id: clientId,
+                    therapist: req.therapistId
+                }).session(session);
+                if (!client) return { kind: "client_not_found" };
 
-        if (!client) {
+                const overlappingAppointment = await Appointment.findOne({
+                    therapist: req.therapistId,
+                    status: { $ne: "cancelled" },
+                    appointmentDate: { $lt: end },
+                    endDate: { $gt: start }
+                }).session(session).select("_id");
+                if (overlappingAppointment) return { kind: "overlap" };
+
+                const [appointment] = await Appointment.create([{
+                    therapist: req.therapistId,
+                    client: clientId,
+                    title: title?.trim() || "Therapy Session",
+                    appointmentDate: start,
+                    timeZone: timeZone || null,
+                    endDate: end,
+                    appointmentType: appointmentType || "online",
+                    notes: notes?.trim() || ""
+                }], { session });
+                return {
+                    kind: "created",
+                    appointmentId: appointment._id
+                };
+            }
+        );
+
+        if (reservation.kind === "client_not_found") {
             return res.status(404).json({
                 message: "Client not found"
             });
         }
-
-        // Create appointment
-        const appointment = await Appointment.create({
-            therapist: req.therapistId,
-            client: clientId,
-            title: title?.trim() || "Therapy Session",
-            appointmentDate: start,
-            endDate: end,
-            appointmentType: appointmentType || "online",
-            notes: notes?.trim() || ""
-        });
+        if (reservation.kind === "overlap") {
+            return res.status(409).json({
+                message: "This time overlaps with another appointment"
+            });
+        }
 
         const savedAppointment = await Appointment.findById(
-            appointment._id
-        ).populate("client", "name email");
+            reservation.appointmentId
+        ).populate("client", "name email phone");
+
+        // Keep notifications outside the retryable transaction callback.
+        await notifyAppointmentEvent(savedAppointment, "appointment_booked");
 
         res.status(201).json({
             message: "Appointment created successfully",
@@ -143,7 +192,10 @@ const createAppointment = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Create Appointment Error:", error);
+        console.error("Create Appointment Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to create appointment"
@@ -176,24 +228,67 @@ const updateAppointmentStatus = async (req, res) => {
             });
         }
 
-        const appointment = await Appointment.findOneAndUpdate(
-            {
-                _id: id,
-                therapist: req.therapistId
-            },
-            {
-                status
-            },
-            {
-                new: true,
-                runValidators: true
-            }
-        ).populate("client", "name email");
+        const reservation = await appointmentScheduleService.withAppointmentScheduleLock(
+            req.therapistId,
+            async (session) => {
+                const existingAppointment = await Appointment.findOne({
+                    _id: id,
+                    therapist: req.therapistId
+                }).session(session);
+                if (!existingAppointment) return { kind: "not_found" };
 
-        if (!appointment) {
+                if (
+                    status === "scheduled" &&
+                    existingAppointment.status !== "scheduled"
+                ) {
+                    const overlappingAppointment = await Appointment.findOne({
+                        _id: { $ne: id },
+                        therapist: req.therapistId,
+                        status: { $ne: "cancelled" },
+                        appointmentDate: {
+                            $lt: existingAppointment.endDate
+                        },
+                        endDate: {
+                            $gt: existingAppointment.appointmentDate
+                        }
+                    }).session(session).select("_id");
+                    if (overlappingAppointment) return { kind: "overlap" };
+                }
+
+                const previousStatus = existingAppointment.status;
+                existingAppointment.status = status;
+                await existingAppointment.save({ session });
+                return {
+                    kind: "updated",
+                    appointmentId: existingAppointment._id,
+                    shouldNotifyCancellation:
+                        status === "cancelled" &&
+                        previousStatus !== "cancelled"
+                };
+            }
+        );
+
+        if (reservation.kind === "not_found") {
             return res.status(404).json({
                 message: "Appointment not found"
             });
+        }
+        if (reservation.kind === "overlap") {
+            return res.status(409).json({
+                message: "This time overlaps with another appointment"
+            });
+        }
+
+        const appointment = await Appointment.findById(
+            reservation.appointmentId
+        ).populate("client", "name email phone");
+
+        // Notifications run once after the transaction commits.
+        if (reservation.shouldNotifyCancellation) {
+            await notifyAppointmentEvent(
+                appointment,
+                "appointment_cancelled"
+            );
         }
 
         res.status(200).json({
@@ -202,7 +297,10 @@ const updateAppointmentStatus = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Update Appointment Error:", error);
+        console.error("Update Appointment Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to update appointment"
@@ -210,8 +308,126 @@ const updateAppointmentStatus = async (req, res) => {
     }
 };
 
+// Reschedule an appointment
+const rescheduleAppointment = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { appointmentDate, endDate, timeZone } = req.body;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                message: "Invalid appointment ID"
+            });
+        }
+
+        const start = new Date(appointmentDate);
+        const end = new Date(endDate);
+
+        if (
+            !appointmentDate ||
+            !endDate ||
+            Number.isNaN(start.getTime()) ||
+            Number.isNaN(end.getTime()) ||
+            start <= new Date()
+        ) {
+            return res.status(400).json({
+                message: "Please provide valid future appointment dates"
+            });
+        }
+        if (!isValidTimeZone(timeZone)) {
+            return res.status(400).json({
+                message: "Please provide a valid appointment time zone."
+            });
+        }
+
+        if (end <= start) {
+            return res.status(400).json({
+                message: "Appointment end time must be after start time"
+            });
+        }
+
+        const reservation = await appointmentScheduleService.withAppointmentScheduleLock(
+            req.therapistId,
+            async (session) => {
+                const existing = await Appointment.findOne({
+                    _id: id,
+                    therapist: req.therapistId
+                }).session(session);
+                if (!existing) return { kind: "not_found" };
+
+                const previousStart = existing.appointmentDate.getTime();
+                const previousEnd = existing.endDate.getTime();
+                const previousTimeZone = existing.timeZone;
+
+                const overlappingAppointment = await Appointment.findOne({
+                    _id: { $ne: existing._id },
+                    therapist: req.therapistId,
+                    status: { $ne: "cancelled" },
+                    appointmentDate: { $lt: end },
+                    endDate: { $gt: start }
+                }).session(session).select("_id");
+                if (overlappingAppointment) return { kind: "overlap" };
+
+                existing.appointmentDate = start;
+                existing.endDate = end;
+                if (timeZone !== undefined) existing.timeZone = timeZone || null;
+                existing.status = "scheduled";
+                await existing.save({ session });
+
+                return {
+                    kind: "rescheduled",
+                    appointmentId: existing._id,
+                    shouldNotify:
+                        previousStart !== existing.appointmentDate.getTime() ||
+                        previousEnd !== existing.endDate.getTime() ||
+                        (timeZone !== undefined &&
+                            previousTimeZone !== existing.timeZone)
+                };
+            }
+        );
+
+        if (reservation.kind === "not_found") {
+            return res.status(404).json({
+                message: "Appointment not found"
+            });
+        }
+        if (reservation.kind === "overlap") {
+            return res.status(409).json({
+                message: "This time overlaps with another appointment"
+            });
+        }
+
+        const appointment = await Appointment.findById(
+            reservation.appointmentId
+        ).populate("client", "name email phone");
+
+        // Notifications run once after the transaction commits.
+        if (reservation.shouldNotify) {
+            await notifyAppointmentEvent(
+                appointment,
+                "appointment_rescheduled"
+            );
+        }
+
+        return res.status(200).json({
+            message: "Appointment rescheduled successfully",
+            appointment
+        });
+    } catch (error) {
+        console.error("Reschedule Appointment Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
+
+        return res.status(500).json({
+            message: "Unable to reschedule appointment"
+        });
+    }
+};
+
 module.exports = {
     getMyAppointments,
     createAppointment,
-    updateAppointmentStatus
+    updateAppointmentStatus,
+    rescheduleAppointment
 };

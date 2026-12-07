@@ -1,20 +1,25 @@
 
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
+    ArrowLeft,
     UserRound,
     Languages,
     Stethoscope,
     Heart,
     AlertCircle,
-    Send
+    Send,
+    Mail,
+    Phone
 } from "lucide-react";
 
 import { getPublicProfile } from "../services/therapistService";
-import API_URL from "../services/api";
+import { submitPublicEnquiry } from "../services/enquiryService";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 function PublicProfile() {
-    const { slug } = useParams();
+    const { slug: legacySlug, therapistId } = useParams();
+    const slug = therapistId || legacySlug;
 
     const [therapist, setTherapist] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -22,19 +27,21 @@ function PublicProfile() {
     const [formData, setFormData] = useState({
         clientName: "",
         clientEmail: "",
+        clientPhone: "",
+        subject: "",
         message: ""
     });
     const [submitting, setSubmitting] = useState(false);
     const [success, setSuccess] = useState("");
     const [formError, setFormError] = useState("");
 
+    useDocumentTitle(therapist?.name);
+
     useEffect(() => {
         const loadProfile = async () => {
             try {
                 const data = await getPublicProfile(slug);
                 setTherapist(data);
-
-                document.title = `${data.name} | UNFAZED`;
 
                 let description = document.querySelector('meta[name="description"]');
 
@@ -46,6 +53,30 @@ function PublicProfile() {
 
                 description.content = data.bio || `View ${data.name}'s therapist profile on UNFAZED.`;
 
+                const setMetaTag = (property, content, isProperty = false) => {
+                    const selector = isProperty
+                        ? `meta[property="${property}"]`
+                        : `meta[name="${property}"]`;
+                    let tag = document.querySelector(selector);
+
+                    if (!tag) {
+                        tag = document.createElement("meta");
+                        if (isProperty) {
+                            tag.setAttribute("property", property);
+                        } else {
+                            tag.name = property;
+                        }
+                        document.head.appendChild(tag);
+                    }
+
+                    tag.content = content;
+                };
+
+                setMetaTag("og:title", `${data.name} | UNFAZED`, true);
+                setMetaTag("og:description", description.content, true);
+                setMetaTag("og:type", "profile", true);
+                setMetaTag("og:url", window.location.href, true);
+
             } catch (err) {
                 setError(err.message);
             } finally {
@@ -55,6 +86,19 @@ function PublicProfile() {
 
         loadProfile();
     }, [slug]);
+
+    useEffect(() => {
+        if (!therapist || window.location.hash !== "#contact") return undefined;
+
+        const timer = window.setTimeout(() => {
+            document.getElementById("contact")?.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+        }, 0);
+
+        return () => window.clearTimeout(timer);
+    }, [therapist]);
 
     const handleChange = (e) => {
         setFormData({
@@ -70,24 +114,14 @@ function PublicProfile() {
         setFormError("");
 
         try {
-            const response = await fetch(`${API_URL}/enquiries/${slug}`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(formData)
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Unable to submit enquiry");
-            }
+            const data = await submitPublicEnquiry(slug, formData);
 
             setSuccess(data.message);
             setFormData({
                 clientName: "",
                 clientEmail: "",
+                clientPhone: "",
+                subject: "",
                 message: ""
             });
 
@@ -116,16 +150,31 @@ function PublicProfile() {
         <div className="public-profile-page">
 
             <nav className="public-navbar">
-                <h2>UNFAZED<span>.</span></h2>
+                <Link className="public-brand" to="/">
+                    UNFAZED<span>.</span>
+                </Link>
+                <Link className="public-directory-link" to="/find-a-therapist">
+                    <ArrowLeft size={15} aria-hidden="true" />
+                    Therapist directory
+                </Link>
                 <p>THERAPIST PROFILE</p>
             </nav>
 
             <main className="public-profile-container">
 
                 <section className="public-hero">
-                    <div className="public-avatar">
-                        <UserRound size={55} />
-                    </div>
+                    {therapist.profileImage ? (
+                        <img
+                            className="public-avatar public-profile-image"
+                            src={therapist.profileImage}
+                            alt={`${therapist.name} profile`}
+                            referrerPolicy="no-referrer"
+                        />
+                    ) : (
+                        <div className="public-avatar" aria-hidden="true">
+                            <UserRound size={55} />
+                        </div>
+                    )}
 
                     <p className="public-tag">PROFESSIONAL THERAPIST</p>
                     <h1>{therapist.name}</h1>
@@ -133,6 +182,10 @@ function PublicProfile() {
                     <p className="public-subtitle">
                         A safe space for growth, healing and well-being.
                     </p>
+                    <a className="public-contact-button" href="#contact">
+                        Contact Therapist
+                        <Send size={16} aria-hidden="true" />
+                    </a>
                 </section>
 
                 <section className="public-info-card">
@@ -176,40 +229,94 @@ function PublicProfile() {
                         </div>
                     </div>
 
+                    {(therapist.publicEmail || therapist.publicPhone) && (
+                        <>
+                            <div className="public-divider"></div>
+                            <section className="public-section" aria-labelledby="public-contact-title">
+                                <h2 id="public-contact-title">Public contact information</h2>
+                                {therapist.publicEmail && (
+                                    <a className="public-contact-detail" href={`mailto:${therapist.publicEmail}`}>
+                                        <Mail size={17} aria-hidden="true" />
+                                        {therapist.publicEmail}
+                                    </a>
+                                )}
+                                {therapist.publicPhone && (
+                                    <a
+                                        className="public-contact-detail"
+                                        href={`tel:${therapist.publicPhone.replace(/[^\d+]/g, "")}`}
+                                    >
+                                        <Phone size={17} aria-hidden="true" />
+                                        {therapist.publicPhone}
+                                    </a>
+                                )}
+                            </section>
+                        </>
+                    )}
+
                     <div className="public-divider"></div>
 
-                    <div className="public-section enquiry-section">
+                    <div className="public-section enquiry-section" id="contact">
                         <h2><Send size={20} /> Request an Appointment</h2>
 
                         <p>
-                            Interested in connecting? Send an enquiry to the therapist.
+                            Interested in connecting? Send a private enquiry to the therapist.
                         </p>
 
                         <form onSubmit={handleSubmit} className="enquiry-form">
-                            <label>Your Name</label>
+                            <label htmlFor="enquiry-name">Your Name</label>
                             <input
+                                id="enquiry-name"
                                 type="text"
                                 name="clientName"
                                 value={formData.clientName}
                                 onChange={handleChange}
+                                autoComplete="name"
                                 maxLength="100"
                                 required
                                 placeholder="Enter your full name"
                             />
 
-                            <label>Email Address</label>
+                            <label htmlFor="enquiry-email">Email Address</label>
                             <input
+                                id="enquiry-email"
                                 type="email"
                                 name="clientEmail"
                                 value={formData.clientEmail}
                                 onChange={handleChange}
+                                autoComplete="email"
                                 maxLength="254"
                                 required
                                 placeholder="Enter your email"
                             />
 
-                            <label>Your Message</label>
+                            <label htmlFor="enquiry-phone">Phone Number (optional)</label>
+                            <input
+                                id="enquiry-phone"
+                                type="tel"
+                                name="clientPhone"
+                                value={formData.clientPhone}
+                                onChange={handleChange}
+                                autoComplete="tel"
+                                maxLength="32"
+                                pattern={"[+0-9().\\s-]{6,32}"}
+                                placeholder="+1 555 123 4567"
+                            />
+
+                            <label htmlFor="enquiry-subject">Subject</label>
+                            <input
+                                id="enquiry-subject"
+                                type="text"
+                                name="subject"
+                                value={formData.subject}
+                                onChange={handleChange}
+                                maxLength="150"
+                                required
+                                placeholder="What would you like to discuss?"
+                            />
+
+                            <label htmlFor="enquiry-message">Your Message</label>
                             <textarea
+                                id="enquiry-message"
                                 name="message"
                                 value={formData.message}
                                 onChange={handleChange}
@@ -219,8 +326,8 @@ function PublicProfile() {
                                 placeholder="Tell the therapist how they can help..."
                             />
 
-                            {success && <p className="enquiry-success">{success}</p>}
-                            {formError && <p className="enquiry-error">{formError}</p>}
+                            {success && <p className="enquiry-success" role="status">{success}</p>}
+                            {formError && <p className="enquiry-error" role="alert">{formError}</p>}
 
                             <button type="submit" disabled={submitting}>
                                 {submitting ? "Submitting..." : "Submit Enquiry"}

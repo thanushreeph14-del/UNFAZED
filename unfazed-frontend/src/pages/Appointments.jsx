@@ -41,14 +41,12 @@ function Appointments() {
 
     const loadData = async () => {
         try {
-            setLoading(true);
-            setError("");
-
             const [appointmentData, clientData] = await Promise.all([
                 getAppointments(),
                 getMyClients()
             ]);
 
+            setError("");
             setAppointments(appointmentData || []);
             setClients(clientData || []);
 
@@ -60,6 +58,8 @@ function Appointments() {
     };
 
     useEffect(() => {
+        // This effect initializes state from asynchronous API results.
+        // oxlint-disable-next-line react/set-state-in-effect
         loadData();
     }, []);
 
@@ -78,7 +78,12 @@ function Appointments() {
             setError("");
             setSuccess("");
 
-            await createAppointment(formData);
+            await createAppointment({
+                ...formData,
+                appointmentDate: new Date(formData.appointmentDate).toISOString(),
+                endDate: new Date(formData.endDate).toISOString(),
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+            });
 
             setSuccess("Appointment scheduled successfully!");
 

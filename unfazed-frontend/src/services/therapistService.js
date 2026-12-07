@@ -1,14 +1,13 @@
 
 import API_URL from "./api";
+import { authenticatedFetch } from "./authSession";
 
 export const getMyProfile = async () => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/therapists/me`, {
-        headers: {
-            Authorization: `Bearer ${token}`
-        }
-    });
+    const response = await authenticatedFetch(
+        "therapist",
+        `${API_URL}/therapists/me`,
+        { method: "GET" }
+    );
 
     const data = await response.json();
 
@@ -20,13 +19,10 @@ export const getMyProfile = async () => {
 };
 
 export const updateMyProfile = async (profileData) => {
-    const token = localStorage.getItem("unfazedToken");
-
-    const response = await fetch(`${API_URL}/therapists/me`, {
+    const response = await authenticatedFetch("therapist", `${API_URL}/therapists/me`, {
         method: "PUT",
         headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
+            "Content-Type": "application/json"
         },
         body: JSON.stringify(profileData)
     });
@@ -42,7 +38,7 @@ export const updateMyProfile = async (profileData) => {
 
 export const getPublicProfile = async (slug) => {
     const response = await fetch(
-        `${API_URL}/therapists/public/${slug}`
+        `${API_URL}/therapists/public/${encodeURIComponent(slug)}`
     );
 
     const data = await response.json();
@@ -52,4 +48,15 @@ export const getPublicProfile = async (slug) => {
     }
 
     return data.therapist;
+};
+
+export const getPublicTherapists = async () => {
+    const response = await fetch(`${API_URL}/therapists/public`);
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.message || "Unable to fetch therapists");
+    }
+
+    return data.therapists;
 };

@@ -16,14 +16,23 @@ import {
     History,
     CheckCircle2,
     Clock,
-    AlertCircle
+    AlertCircle,
+    FileText,
+    MessageCircle,
+    Bell,
+    ArrowLeft
 } from "lucide-react";
 
 import { getClientProfile } from "../services/clientPortalService";
+import NotificationBell from "../components/NotificationBell";
 
 import {
     getMyPackagePurchases
 } from "../services/clientPackagePurchaseService";
+import { logoutSession } from "../services/authSession";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+
+const CURRENT_YEAR = new Date().getFullYear();
 
 function ClientDashboard() {
     const navigate = useNavigate();
@@ -36,6 +45,8 @@ function ClientDashboard() {
 
     const [error, setError] = useState("");
     const [purchaseError, setPurchaseError] = useState("");
+
+    useDocumentTitle(client?.name);
 
     useEffect(() => {
         const loadDashboard = async () => {
@@ -58,10 +69,16 @@ function ClientDashboard() {
 
             try {
                 const purchaseData = await getMyPackagePurchases();
-
-                setPurchases(
-                    Array.isArray(purchaseData) ? purchaseData : []
-                );
+                const now = Date.now();
+                setPurchases(Array.isArray(purchaseData)
+                    ? purchaseData.map((purchase) => ({
+                        ...purchase,
+                        expiredAtLoad: Boolean(
+                            purchase.expiryDate &&
+                            new Date(purchase.expiryDate).getTime() < now
+                        )
+                    }))
+                    : []);
             } catch (err) {
                 setPurchaseError(
                     err.message || "Unable to load purchase history."
@@ -74,11 +91,20 @@ function ClientDashboard() {
         loadDashboard();
     }, []);
 
-    const handleLogout = () => {
-        localStorage.removeItem("unfazedClientToken");
+    const handleLogout = async () => {
         localStorage.removeItem("unfazedClient");
-
-        navigate("/client-login", { replace: true });
+        let logoutNotice;
+        try {
+            await logoutSession("client");
+        } catch {
+            logoutNotice =
+                "The server could not confirm logout. Retry when your connection is restored.";
+        } finally {
+            navigate("/", {
+                replace: true,
+                state: logoutNotice ? { logoutNotice } : undefined
+            });
+        }
     };
 
     const formatDate = (date) => {
@@ -102,10 +128,7 @@ function ClientDashboard() {
             return purchase.status || "pending";
         }
 
-        if (
-            purchase.expiryDate &&
-            new Date(purchase.expiryDate) < new Date()
-        ) {
+        if (purchase.expiredAtLoad) {
             return "expired";
         }
 
@@ -131,10 +154,10 @@ function ClientDashboard() {
 
                 <button
                     className="client-logout-button"
-                    onClick={handleLogout}
+                    onClick={() => navigate("/client-dashboard", { replace: true })}
                 >
-                    <LogOut size={18} />
-                    Back to Login
+                    <ArrowLeft size={18} />
+                    Back to Home
                 </button>
             </div>
         );
@@ -148,13 +171,16 @@ function ClientDashboard() {
                     UNFAZED
                 </div>
 
-                <button
-                    className="client-logout-button"
-                    onClick={handleLogout}
-                >
-                    <LogOut size={18} />
-                    Logout
-                </button>
+                <div className="client-header-actions">
+                    <NotificationBell role="client" />
+                    <button
+                        className="client-logout-button"
+                        onClick={handleLogout}
+                    >
+                        <LogOut size={18} />
+                        Logout
+                    </button>
+                </div>
             </header>
 
             <main className="client-dashboard-content">
@@ -300,6 +326,48 @@ function ClientDashboard() {
 
                         <span className="client-card-status">
                             View Packages <ArrowRight size={15} />
+                        </span>
+                    </Link>
+
+                    <Link
+                        to="/client-notes"
+                        className="client-dashboard-card client-dashboard-link"
+                    >
+                        <div className="client-dashboard-card-icon">
+                            <FileText size={23} />
+                        </div>
+                        <h2>Shared Clinical Notes</h2>
+                        <p>Review clinical notes your therapist has chosen to share with you.</p>
+                        <span className="client-card-status">
+                            View Shared Notes <ArrowRight size={15} />
+                        </span>
+                    </Link>
+
+                    <Link
+                        to="/client-messages"
+                        className="client-dashboard-card client-dashboard-link"
+                    >
+                        <div className="client-dashboard-card-icon">
+                            <MessageCircle size={23} />
+                        </div>
+                        <h2>Messages</h2>
+                        <p>Send a private message to your therapist.</p>
+                        <span className="client-card-status">
+                            Open Messages <ArrowRight size={15} />
+                        </span>
+                    </Link>
+
+                    <Link
+                        to="/client-notifications"
+                        className="client-dashboard-card client-dashboard-link"
+                    >
+                        <div className="client-dashboard-card-icon">
+                            <Bell size={23} />
+                        </div>
+                        <h2>Notifications</h2>
+                        <p>View messages and important practice updates.</p>
+                        <span className="client-card-status">
+                            View Notifications <ArrowRight size={15} />
                         </span>
                     </Link>
 
@@ -452,7 +520,7 @@ function ClientDashboard() {
             </main>
 
             <footer className="client-dashboard-footer">
-                © {new Date().getFullYear()} UNFAZED.
+                © {CURRENT_YEAR} UNFAZED.
                 Your wellbeing, our priority.
             </footer>
 

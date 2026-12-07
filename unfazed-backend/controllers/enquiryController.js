@@ -1,46 +1,86 @@
 
+const crypto = require("node:crypto");
 const Enquiry = require("../models/Enquiry");
 const Therapist = require("../models/Therapist");
+
+const normalizeText = (value, allowNewlines = false) => {
+    const normalized = value.normalize("NFKC");
+    return allowNewlines
+        ? normalized
+            .replace(/\r\n?/g, "\n")
+            .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+            .trim()
+        : normalized
+            .replace(/[\u0000-\u001f\u007f]/g, " ")
+            .trim();
+};
 
 // Create a new client enquiry
 const createEnquiry = async (req, res) => {
     try {
         const { slug } = req.params;
-        const { clientName, clientEmail, message } = req.body;
+        const body = req.body && typeof req.body === "object" &&
+            !Array.isArray(req.body)
+            ? req.body
+            : {};
+        const { clientName, clientEmail, clientPhone, subject, message } = body;
 
-        if (!clientName || !clientEmail || !message) {
+        if (
+            typeof clientName !== "string" ||
+            typeof clientEmail !== "string" ||
+            typeof subject !== "string" ||
+            typeof message !== "string" ||
+            !clientName.trim() ||
+            !clientEmail.trim() ||
+            !subject.trim() ||
+            !message.trim()
+        ) {
             return res.status(400).json({
                 message: "Please fill in all required fields."
             });
         }
 
-        if (
-            typeof clientName !== "string" ||
-            typeof clientEmail !== "string" ||
-            typeof message !== "string"
-        ) {
-            return res.status(400).json({
-                message: "Invalid enquiry details."
-            });
-        }
+        const cleanName = normalizeText(clientName);
+        const cleanEmail = normalizeText(clientEmail).toLowerCase();
+        const cleanSubject = normalizeText(subject);
+        const cleanMessage = normalizeText(message, true);
+        const cleanPhone = clientPhone === undefined
+            ? ""
+            : typeof clientPhone === "string"
+                ? normalizeText(clientPhone)
+                : null;
 
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim())) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
             return res.status(400).json({
                 message: "Please enter a valid email address."
             });
         }
 
         if (
-            clientName.trim().length > 100 ||
-            clientEmail.trim().length > 254 ||
-            message.trim().length > 2000
+            !cleanName ||
+            !cleanSubject ||
+            !cleanMessage ||
+            cleanName.length > 100 ||
+            cleanEmail.length > 254 ||
+            cleanSubject.length > 150 ||
+            cleanMessage.length > 2000 ||
+            cleanPhone === null ||
+            cleanPhone.length > 32 ||
+            (cleanPhone && !/^[+0-9().\-\s]{6,32}$/.test(cleanPhone))
         ) {
             return res.status(400).json({
-                message: "One or more fields exceed the allowed length."
+                message: "Please review the enquiry details and try again."
             });
         }
 
-        const therapist = await Therapist.findOne({ slug });
+        const therapist = await Therapist.findOne({
+            slug,
+            isPublished: true,
+            $or: [
+                { isActive: true },
+                { isActive: { $exists: false } }
+            ]
+        }).select("_id");
 
         if (!therapist) {
             return res.status(404).json({
@@ -48,20 +88,41 @@ const createEnquiry = async (req, res) => {
             });
         }
 
-        const enquiry = await Enquiry.create({
+        const now = new Date();
+        const windowMs = 10 * 60 * 1000;
+        const duplicateWindow = new Date(
+            Math.floor(now.getTime() / windowMs) * windowMs
+        );
+        const duplicateKey = crypto.createHash("sha256")
+            .update(`${cleanEmail}\0${cleanSubject.toLowerCase()}\0${cleanMessage.toLowerCase()}`)
+            .digest("hex");
+
+        await Enquiry.create({
             therapist: therapist._id,
-            clientName: clientName.trim(),
-            clientEmail: clientEmail.trim().toLowerCase(),
-            message: message.trim()
+            clientName: cleanName,
+            clientEmail: cleanEmail,
+            clientPhone: cleanPhone,
+            subject: cleanSubject,
+            message: cleanMessage,
+            duplicateKey,
+            duplicateWindow
         });
 
         res.status(201).json({
-            message: "Your enquiry has been submitted successfully!",
-            enquiryId: enquiry._id
+            message: "Your enquiry has been submitted successfully."
         });
 
     } catch (error) {
-        console.error("Create Enquiry Error:", error);
+        if (error.code === 11000) {
+            return res.status(409).json({
+                message: "A similar enquiry was received recently. Please wait before submitting it again."
+            });
+        }
+
+        console.error("Create Enquiry Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to submit your enquiry."
@@ -83,7 +144,10 @@ const getMyEnquiries = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Get Enquiries Error:", error);
+        console.error("Get Enquiries Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to fetch enquiries"
@@ -124,7 +188,7 @@ const updateEnquiryStatus = async (req, res) => {
                 status: status
             },
             {
-                new: true,
+                returnDocument: "after",
                 runValidators: true
             }
         );
@@ -141,7 +205,10 @@ const updateEnquiryStatus = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Update Enquiry Status Error:", error);
+        console.error("Update Enquiry Status Error:", {
+            name: error.name,
+            code: error.code || "UNKNOWN"
+        });
 
         res.status(500).json({
             message: "Unable to update enquiry status."

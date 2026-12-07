@@ -12,20 +12,47 @@ const enquirySchema = new mongoose.Schema(
         clientName: {
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 100
         },
 
         clientEmail: {
             type: String,
             required: true,
             lowercase: true,
-            trim: true
+            trim: true,
+            maxlength: 254
+        },
+
+        clientPhone: {
+            type: String,
+            default: "",
+            trim: true,
+            maxlength: 32
+        },
+
+        subject: {
+            type: String,
+            required: true,
+            default: "General enquiry",
+            trim: true,
+            maxlength: 150
         },
 
         message: {
             type: String,
             required: true,
             trim: true
+        },
+
+        duplicateKey: {
+            type: String,
+            select: false
+        },
+
+        duplicateWindow: {
+            type: Date,
+            select: false
         },
 
         status: {
@@ -35,6 +62,16 @@ const enquirySchema = new mongoose.Schema(
         }
     },
     { timestamps: true }
+);
+
+enquirySchema.index(
+    { therapist: 1, duplicateKey: 1, duplicateWindow: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            duplicateKey: { $type: "string" }
+        }
+    }
 );
 
 const Enquiry = mongoose.model("Enquiry", enquirySchema);

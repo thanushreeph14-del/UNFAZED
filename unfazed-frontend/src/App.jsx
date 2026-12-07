@@ -3,52 +3,187 @@ import {
     BrowserRouter,
     Routes,
     Route,
-    Navigate
+    Navigate,
+    useLocation
 } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { AuthProvider } from "./context/AuthContext.jsx";
+import { useAuth } from "./context/useAuth";
+import {
+    DEFAULT_DOCUMENT_TITLE,
+    formatUserDocumentTitle
+} from "./hooks/useDocumentTitle";
+import {
+    AUTH_ROUTES,
+    resolveHomeRoute,
+    resolveProtectedRoute
+} from "./routing/authRoutePolicy";
 
-// ==========================================
-// THERAPIST PAGES
-// ==========================================
+const Register = lazy(() => import("./pages/Register"));
+const Login = lazy(() => import("./pages/Login"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const EditProfile = lazy(() => import("./pages/EditProfile"));
+const PublicProfile = lazy(() => import("./pages/PublicProfile"));
+const FindTherapist = lazy(() => import("./pages/FindTherapist"));
+const Enquiries = lazy(() => import("./pages/Enquiries"));
+const Clients = lazy(() => import("./pages/Clients"));
+const ClientProfile = lazy(() => import("./pages/ClientProfile"));
+const ClientIntake = lazy(() => import("./pages/ClientIntake"));
+const Appointments = lazy(() => import("./pages/Appointments"));
+const Packages = lazy(() => import("./pages/Packages"));
+const TherapistPaymentHistory = lazy(() => import("./pages/TherapistPaymentHistory"));
+const TherapistFinancialAnalytics = lazy(() => import("./pages/TherapistFinancialAnalytics"));
+const TherapistInvoices = lazy(() => import("./pages/TherapistInvoices"));
+const TherapistNotes = lazy(() => import("./pages/TherapistNotes"));
+const Subscription = lazy(() => import("./pages/Subscription"));
+const ClientInvitation = lazy(() => import("./pages/ClientInvitation"));
+const ClientRegister = lazy(() => import("./pages/ClientRegister"));
+const ClientLogin = lazy(() => import("./pages/ClientLogin"));
+const PortalSelection = lazy(() => import("./pages/PortalSelection"));
+const ClientForgotPassword = lazy(() =>
+    import("./pages/PasswordRecoveryPages").then((module) => ({
+        default: module.ClientForgotPassword
+    }))
+);
+const ClientResetPassword = lazy(() =>
+    import("./pages/PasswordRecoveryPages").then((module) => ({
+        default: module.ClientResetPassword
+    }))
+);
+const TherapistForgotPassword = lazy(() =>
+    import("./pages/PasswordRecoveryPages").then((module) => ({
+        default: module.TherapistForgotPassword
+    }))
+);
+const TherapistResetPassword = lazy(() =>
+    import("./pages/PasswordRecoveryPages").then((module) => ({
+        default: module.TherapistResetPassword
+    }))
+);
+const ClientDashboard = lazy(() => import("./pages/ClientDashboard"));
+const ClientAppointments = lazy(() => import("./pages/ClientAppointments"));
+const ClientIntakeView = lazy(() => import("./pages/ClientIntakeView"));
+const ClientConsent = lazy(() => import("./pages/ClientConsent"));
+const TherapistClientConsent = lazy(() => import("./pages/TherapistClientConsent"));
+const ClientPackages = lazy(() => import("./pages/ClientPackages"));
+const ClientNotes = lazy(() => import("./pages/ClientNotes"));
+const TherapistMessages = lazy(() => import("./pages/TherapistMessages"));
+const ClientMessages = lazy(() => import("./pages/ClientMessages"));
+const TherapistNotifications = lazy(() => import("./pages/TherapistNotifications"));
+const TherapistNotificationSettings = lazy(() => import("./pages/TherapistNotificationSettings"));
+const ClientNotifications = lazy(() => import("./pages/ClientNotifications"));
 
-import Register from "./pages/Register";
-import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import EditProfile from "./pages/EditProfile";
-import PublicProfile from "./pages/PublicProfile";
-import Enquiries from "./pages/Enquiries";
-import Clients from "./pages/Clients";
-import ClientProfile from "./pages/ClientProfile";
-import ClientIntake from "./pages/ClientIntake";
-import Appointments from "./pages/Appointments";
-import Packages from "./pages/Packages";
-import TherapistPaymentHistory from "./pages/TherapistPaymentHistory";
-import TherapistFinancialAnalytics from "./pages/TherapistFinancialAnalytics";
-import TherapistInvoices from "./pages/TherapistInvoices";
+const CLIENT_PORTAL_PATHS = new Set([
+    "/client-dashboard",
+    "/client-appointments",
+    "/client-intake",
+    "/client-consent",
+    "/client-packages",
+    "/client-notes",
+    "/client-messages",
+    "/client-notifications"
+]);
 
-// ==========================================
-// CLIENT PAGES
-// ==========================================
+const THERAPIST_PORTAL_PATHS = new Set([
+    "/dashboard",
+    "/subscription",
+    "/messages",
+    "/notifications",
+    "/notification-settings",
+    "/edit-profile",
+    "/packages",
+    "/payment-history",
+    "/analytics",
+    "/financial-analytics",
+    "/invoices",
+    "/clients",
+    "/appointments",
+    "/enquiries"
+]);
 
-import ClientInvitation from "./pages/ClientInvitation";
-import ClientRegister from "./pages/ClientRegister";
-import ClientLogin from "./pages/ClientLogin";
-import ClientDashboard from "./pages/ClientDashboard";
-import ClientAppointments from "./pages/ClientAppointments";
-import ClientIntakeView from "./pages/ClientIntakeView";
-import ClientConsent from "./pages/ClientConsent";
-import TherapistClientConsent from "./pages/TherapistClientConsent";
-import ClientPackages from "./pages/ClientPackages";
+const NON_PROFILE_SINGLE_SEGMENT_PATHS = new Set([
+    "/register",
+    "/login",
+    "/forgot-password",
+    "/reset-password",
+    "/client-register",
+    "/client-login",
+    "/client-forgot-password",
+    "/client-reset-password",
+    "/find-a-therapist"
+]);
+
+function getCachedUserName(role) {
+    try {
+        const key = role === "client" ? "unfazedClient" : "unfazedTherapist";
+        const profile = JSON.parse(window.localStorage.getItem(key) || "null");
+        return typeof profile?.name === "string" ? profile.name : "";
+    } catch {
+        return "";
+    }
+}
+
+function AuthDocumentTitle() {
+    const { sessions } = useAuth();
+    const { pathname } = useLocation();
+
+    useEffect(() => {
+        const path = pathname.replace(/\/+$/, "") || "/";
+        const isTherapistPublicProfile = path.startsWith("/therapist/");
+        const isLegacyPublicProfile =
+            /^\/[^/]+$/.test(path) &&
+            !NON_PROFILE_SINGLE_SEGMENT_PATHS.has(path);
+
+        if (isTherapistPublicProfile || isLegacyPublicProfile) {
+            return;
+        }
+
+        let role = null;
+        if (CLIENT_PORTAL_PATHS.has(path)) {
+            role = "client";
+        } else if (
+            THERAPIST_PORTAL_PATHS.has(path) ||
+            path.startsWith("/clients/")
+        ) {
+            role = "therapist";
+        } else if (path === "/") {
+            const homeRoute = resolveHomeRoute(sessions);
+            if (homeRoute.type !== "redirect") {
+                document.title = DEFAULT_DOCUMENT_TITLE;
+                return;
+            }
+            role = homeRoute.role;
+        }
+
+        const session = role ? sessions[role] : null;
+        document.title = session?.ready && session.authenticated
+            ? formatUserDocumentTitle(getCachedUserName(role))
+            : DEFAULT_DOCUMENT_TITLE;
+    }, [pathname, sessions]);
+
+    return null;
+}
 
 // ==========================================
 // THERAPIST PROTECTED ROUTE
 // ==========================================
 
 function ProtectedRoute({ children }) {
-    const token = localStorage.getItem("unfazedToken");
-
-    return token
-        ? children
-        : <Navigate to="/login" replace />;
+    const { sessions } = useAuth();
+    const decision = resolveProtectedRoute("therapist", sessions);
+    if (decision.type === "loading") {
+        return <div className="dashboard-loading">Restoring session...</div>;
+    }
+    if (decision.type === "allow") return children;
+    return (
+        <Navigate
+            to={decision.to}
+            replace
+            state={decision.to === AUTH_ROUTES.home
+                ? { showPortalSelection: true }
+                : undefined}
+        />
+    );
 }
 
 // ==========================================
@@ -56,11 +191,21 @@ function ProtectedRoute({ children }) {
 // ==========================================
 
 function ClientProtectedRoute({ children }) {
-    const token = localStorage.getItem("unfazedClientToken");
-
-    return token
-        ? children
-        : <Navigate to="/client-login" replace />;
+    const { sessions } = useAuth();
+    const decision = resolveProtectedRoute("client", sessions);
+    if (decision.type === "loading") {
+        return <div className="dashboard-loading">Restoring session...</div>;
+    }
+    if (decision.type === "allow") return children;
+    return (
+        <Navigate
+            to={decision.to}
+            replace
+            state={decision.to === AUTH_ROUTES.home
+                ? { showPortalSelection: true }
+                : undefined}
+        />
+    );
 }
 
 // ==========================================
@@ -68,11 +213,20 @@ function ClientProtectedRoute({ children }) {
 // ==========================================
 
 function HomeRedirect() {
-    const token = localStorage.getItem("unfazedToken");
+    const { sessions } = useAuth();
+    const { state } = useLocation();
+    const decision = resolveHomeRoute(
+        sessions,
+        state?.showPortalSelection === true
+    );
 
-    return token
-        ? <Navigate to="/dashboard" replace />
-        : <Navigate to="/login" replace />;
+    if (decision.type === "loading") {
+        return <div className="dashboard-loading">Restoring session...</div>;
+    }
+    if (decision.type === "redirect") {
+        return <Navigate to={decision.to} replace />;
+    }
+    return <PortalSelection />;
 }
 
 // ==========================================
@@ -81,8 +235,11 @@ function HomeRedirect() {
 
 function App() {
     return (
-        <BrowserRouter>
-            <Routes>
+        <AuthProvider>
+            <BrowserRouter>
+                <AuthDocumentTitle />
+                <Suspense fallback={<div className="dashboard-loading" role="status">Loading page...</div>}>
+                    <Routes>
 
                 {/* HOME */}
                 <Route
@@ -100,11 +257,24 @@ function App() {
                     path="/login"
                     element={<Login />}
                 />
+                <Route
+                    path="/forgot-password"
+                    element={<TherapistForgotPassword />}
+                />
+                <Route
+                    path="/reset-password"
+                    element={<TherapistResetPassword />}
+                />
 
                 {/* CLIENT AUTHENTICATION */}
                 <Route
                     path="/client-invitation/:token"
                     element={<ClientInvitation />}
+                />
+
+                <Route
+                    path="/client-register"
+                    element={<ClientRegister />}
                 />
 
                 <Route
@@ -115,6 +285,14 @@ function App() {
                 <Route
                     path="/client-login"
                     element={<ClientLogin />}
+                />
+                <Route
+                    path="/client-forgot-password"
+                    element={<ClientForgotPassword />}
+                />
+                <Route
+                    path="/client-reset-password"
+                    element={<ClientResetPassword />}
                 />
 
                 {/* CLIENT DASHBOARD */}
@@ -167,12 +345,75 @@ function App() {
                     }
                 />
 
+                <Route
+                    path="/client-notes"
+                    element={
+                        <ClientProtectedRoute>
+                            <ClientNotes />
+                        </ClientProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/client-messages"
+                    element={
+                        <ClientProtectedRoute>
+                            <ClientMessages />
+                        </ClientProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/client-notifications"
+                    element={
+                        <ClientProtectedRoute>
+                            <ClientNotifications />
+                        </ClientProtectedRoute>
+                    }
+                />
+
                 {/* THERAPIST DASHBOARD */}
                 <Route
                     path="/dashboard"
                     element={
                         <ProtectedRoute>
                             <Dashboard />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/subscription"
+                    element={
+                        <ProtectedRoute>
+                            <Subscription />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/messages"
+                    element={
+                        <ProtectedRoute>
+                            <TherapistMessages />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/notifications"
+                    element={
+                        <ProtectedRoute>
+                            <TherapistNotifications />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/notification-settings"
+                    element={
+                        <ProtectedRoute>
+                            <TherapistNotificationSettings />
                         </ProtectedRoute>
                     }
                 />
@@ -208,6 +449,15 @@ function App() {
                 />
 
                 {/* THERAPIST FINANCIAL ANALYTICS */}
+                <Route
+                    path="/analytics"
+                    element={
+                        <ProtectedRoute>
+                            <TherapistFinancialAnalytics />
+                        </ProtectedRoute>
+                    }
+                />
+
                 <Route
                     path="/financial-analytics"
                     element={
@@ -257,6 +507,15 @@ function App() {
                     }
                 />
 
+                <Route
+                    path="/clients/:id/notes"
+                    element={
+                        <ProtectedRoute>
+                            <TherapistNotes />
+                        </ProtectedRoute>
+                    }
+                />
+
                 {/* CLIENT INTAKE MANAGEMENT */}
                 <Route
                     path="/clients/:id/intake"
@@ -287,6 +546,18 @@ function App() {
                     }
                 />
 
+                {/* PUBLIC THERAPIST DIRECTORY */}
+                <Route
+                    path="/find-a-therapist"
+                    element={<FindTherapist />}
+                />
+
+                {/* PUBLIC THERAPIST PROFILE */}
+                <Route
+                    path="/therapist/:therapistId"
+                    element={<PublicProfile />}
+                />
+
                 {/* PUBLIC THERAPIST PROFILE */}
                 <Route
                     path="/:slug"
@@ -299,8 +570,10 @@ function App() {
                     element={<HomeRedirect />}
                 />
 
-            </Routes>
-        </BrowserRouter>
+                    </Routes>
+                </Suspense>
+            </BrowserRouter>
+        </AuthProvider>
     );
 }
 

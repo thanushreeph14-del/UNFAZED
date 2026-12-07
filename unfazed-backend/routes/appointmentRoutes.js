@@ -4,7 +4,8 @@ const express = require("express");
 const {
     getMyAppointments,
     createAppointment,
-    updateAppointmentStatus
+    updateAppointmentStatus,
+    rescheduleAppointment
 } = require("../controllers/appointmentController");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -22,5 +23,8 @@ router.post("/", createAppointment);
 
 // Update appointment status
 router.patch("/:id/status", updateAppointmentStatus);
+
+// Reschedule appointment date and time
+router.put("/:id", rescheduleAppointment);
 
 module.exports = router;

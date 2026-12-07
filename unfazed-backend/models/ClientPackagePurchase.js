@@ -1,6 +1,57 @@
 
 const mongoose = require("mongoose");
 
+const refundSchema = new mongoose.Schema(
+    {
+        refundId: {
+            type: String,
+            required: true,
+            trim: true,
+            maxlength: 120
+        },
+        amount: {
+            type: Number,
+            required: true,
+            min: 1
+        },
+        currency: {
+            type: String,
+            required: true,
+            enum: ["INR"]
+        },
+        status: {
+            type: String,
+            required: true,
+            enum: ["created", "pending", "processed", "failed"]
+        },
+        createdAt: {
+            type: Date,
+            default: null
+        },
+        processedAt: {
+            type: Date,
+            default: null
+        },
+        failedAt: {
+            type: Date,
+            default: null
+        },
+        lastEventAt: {
+            type: Date,
+            default: null
+        },
+        speedRequested: {
+            type: String,
+            default: ""
+        },
+        speedProcessed: {
+            type: String,
+            default: ""
+        }
+    },
+    { _id: false }
+);
+
 const clientPackagePurchaseSchema = new mongoose.Schema(
     {
         client: {
@@ -111,6 +162,39 @@ const clientPackagePurchaseSchema = new mongoose.Schema(
             default: null
         },
 
+        amountRefunded: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        refundStatus: {
+            type: String,
+            enum: [
+                "none",
+                "pending",
+                "partially_refunded",
+                "refunded",
+                "failed"
+            ],
+            default: "none"
+        },
+
+        refunds: {
+            type: [refundSchema],
+            default: []
+        },
+
+        refundWebhookEventIds: {
+            type: [String],
+            default: []
+        },
+
+        lastRefundAt: {
+            type: Date,
+            default: null
+        },
+
         startDate: {
             type: Date,
             default: null
@@ -130,6 +214,12 @@ clientPackagePurchaseSchema.index({
     client: 1,
     therapist: 1,
     status: 1
+});
+clientPackagePurchaseSchema.index({ therapist: 1, createdAt: 1 });
+clientPackagePurchaseSchema.index({
+    therapist: 1,
+    status: 1,
+    paymentVerifiedAt: 1
 });
 
 const ClientPackagePurchase = mongoose.model(
