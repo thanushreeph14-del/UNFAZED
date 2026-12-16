@@ -7,8 +7,11 @@ const {
     getSubscriptionUsage,
     getSubscriptionFeatures,
     getBasicFinancialSummary,
+    reconcileRazorpaySubscription,
     cancelSubscription,
-    changeTierInTestMode
+    changeTierInTestMode,
+    createRazorpaySubscription,
+    verifyRazorpaySubscription
 } = require("../controllers/subscriptionController");
 
 const router = express.Router();
@@ -24,6 +27,9 @@ router.get(
     requireFeature("financial.basic"),
     getBasicFinancialSummary
 );
+router.post("/razorpay/create", createRazorpaySubscription);
+router.post("/razorpay/verify", verifyRazorpaySubscription);
+router.post("/razorpay/reconcile", reconcileRazorpaySubscription);
 router.post("/cancel", cancelSubscription);
 router.post("/test-tier", changeTierInTestMode);
 

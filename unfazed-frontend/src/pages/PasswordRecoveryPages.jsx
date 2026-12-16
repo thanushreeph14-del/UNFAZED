@@ -122,7 +122,7 @@ function ResetPasswordForm({ role }) {
     const [confirmPassword, setConfirmPassword] = useState("");
     const [showPasswords, setShowPasswords] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [message, setMessage] = useState("");
+    const [resetSucceeded, setResetSucceeded] = useState(false);
     const [error, setError] = useState("");
     const token = new URLSearchParams(
         window.location.hash.replace(/^#/, "")
@@ -131,7 +131,7 @@ function ResetPasswordForm({ role }) {
 
     const handleSubmit = async (event) => {
         event.preventDefault();
-        setMessage("");
+        if (resetSucceeded || loading) return;
         setError("");
         if (!validTokenShape) {
             setError("This password reset link is invalid or expired. Request a new one.");
@@ -148,9 +148,9 @@ function ResetPasswordForm({ role }) {
 
         setLoading(true);
         try {
-            const result = await submitPasswordReset(role, token, password);
+            await submitPasswordReset(role, token, password);
+            setResetSucceeded(true);
             clearAccessToken(role);
-            setMessage(result.message);
             setPassword("");
             setConfirmPassword("");
             window.history.replaceState(
@@ -171,18 +171,20 @@ function ResetPasswordForm({ role }) {
             heading="Set a new password"
             description="Choose a new password for your UNFAZED account."
         >
-            {!validTokenShape ? (
+            {resetSucceeded ? (
+                <div className="password-recovery-complete" role="status">
+                    <p>Your password has been updated successfully!</p>
+                    <p>You can now sign in using your new password.</p>
+                    <Link className="auth-button" to={PORTAL_COPY[role].loginPath}>
+                        Go to {role === "therapist" ? "Therapist" : "Client"} Login
+                        <ArrowRight size={18} />
+                    </Link>
+                </div>
+            ) : !validTokenShape ? (
                 <div className="password-recovery-invalid" role="alert">
                     <p>This password reset link is invalid or expired.</p>
                     <Link to={PORTAL_COPY[role].forgotPath}>
                         Request a new reset link
-                    </Link>
-                </div>
-            ) : message ? (
-                <div className="password-recovery-complete" role="status">
-                    <p>{message}</p>
-                    <Link className="auth-button" to={PORTAL_COPY[role].loginPath}>
-                        Continue to login <ArrowRight size={18} />
                     </Link>
                 </div>
             ) : (

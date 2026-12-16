@@ -41,8 +41,8 @@ const originalConsoleError = console.error;
 const originalAuthSessionFindOne = AuthSession.findOne;
 
 process.env.JWT_SECRET = "synthetic-security-audit-secret";
-process.env.RAZORPAY_KEY_ID = "test_key_id";
-process.env.RAZORPAY_KEY_SECRET = "test_key_secret";
+process.env.RAZORPAY_KEY_ID = "rzp_test_synthetic";
+process.env.RAZORPAY_KEY_SECRET = "synthetic-security-audit-secret";
 process.env.AUTH_JWT_ISSUER = "unfazed-api";
 process.env.AUTH_JWT_AUDIENCE = "unfazed-web";
 

@@ -1,6 +1,7 @@
 
 import API_URL from "./api";
 import { setAccessToken } from "./authSession";
+import { parseJsonResponse } from "./responseParser";
 
 // Client Registration
 export const registerClient = async (token, password) => {
@@ -16,15 +17,7 @@ export const registerClient = async (token, password) => {
         })
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(
-            data.message || "Unable to register client"
-        );
-    }
-
-    return data;
+    return parseJsonResponse(response, "Unable to register client");
 };
 
 // Client Login
@@ -41,12 +34,15 @@ export const loginClient = async (email, password) => {
         })
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(
-            data.message || "Unable to log in"
-        );
+    const data = await parseJsonResponse(response, "Unable to log in");
+    if (
+        typeof data.token !== "string" ||
+        !data.token ||
+        !data.client ||
+        typeof data.client !== "object" ||
+        Array.isArray(data.client)
+    ) {
+        throw new Error("Client login response was incomplete.");
     }
 
     setAccessToken("client", data.token, data.expiresIn);

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { registerTherapist } from "../services/authService";
-import { UserRound, Mail, Lock, ArrowRight } from "lucide-react";
+import { UserRound, Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react";
 
 function Register() {
     const navigate = useNavigate();
@@ -15,6 +15,7 @@ function Register() {
 
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const handleChange = (e) => {
         setFormData({
@@ -86,10 +87,10 @@ function Register() {
                     </div>
 
                     <label>Password</label>
-                    <div className="input-group">
+                    <div className="input-group password-input-group">
                         <Lock size={19} />
                         <input
-                            type="password"
+                            type={showPassword ? "text" : "password"}
                             name="password"
                             placeholder="At least 8 characters"
                             value={formData.password}
@@ -97,6 +98,27 @@ function Register() {
                             minLength={8}
                             required
                         />
+                        <button
+                            type="button"
+                            className="password-toggle"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={
+                                showPassword
+                                    ? "Hide password"
+                                    : "Show password"
+                            }
+                            title={
+                                showPassword
+                                    ? "Hide password"
+                                    : "Show password"
+                            }
+                        >
+                            {showPassword ? (
+                                <EyeOff size={19} />
+                            ) : (
+                                <Eye size={19} />
+                            )}
+                        </button>
                     </div>
 
                     {error && <p className="auth-error">{error}</p>}

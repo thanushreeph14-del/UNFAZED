@@ -9,7 +9,7 @@
     background:
         radial-gradient(ellipse at 50% 45%, rgba(32, 54, 39, 0.6), transparent 58%),
         linear-gradient(135deg, #0b130e 0%, #111a14 48%, #101610 100%);
-    color: #f5f3ed;
+    color: var(--color-text-primary);
 }
 
 .portal-selection::before {
@@ -64,8 +64,8 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    color: #f5f3ed;
-    font-family: "Playfair Display", serif;
+    color: var(--color-text-primary);
+    font-family: var(--font-display);
     font-size: 21px;
     font-weight: 700;
     letter-spacing: 3px;
@@ -77,14 +77,14 @@
     width: 33px;
     height: 33px;
     place-items: center;
-    border: 1px solid rgba(214, 173, 99, 0.38);
+    border: 1px solid rgba(var(--color-accent-rgb), 0.38);
     border-radius: 11px;
-    color: #d6ad63;
-    background: rgba(214, 173, 99, 0.08);
+    color: var(--color-accent);
+    background: rgba(var(--color-accent-rgb), 0.08);
 }
 
 .portal-brand-period {
-    color: #d6ad63;
+    color: var(--color-accent);
 }
 
 .portal-header-caption,
@@ -109,12 +109,12 @@
 }
 
 .portal-kicker {
-    color: #d6ad63;
+    color: var(--color-accent);
 }
 
 .portal-intro h1 {
     margin-top: 17px;
-    font-family: "Playfair Display", serif;
+    font-family: var(--font-display);
     font-size: clamp(38px, 6vw, 66px);
     font-weight: 500;
     line-height: 1.08;
@@ -122,7 +122,7 @@
 }
 
 .portal-intro h1 span {
-    color: #d6ad63;
+    color: var(--color-accent);
 }
 
 .portal-intro > p {
@@ -159,9 +159,9 @@
     right: -95px;
     width: 235px;
     height: 235px;
-    border: 1px solid rgba(214, 173, 99, 0.09);
+    border: 1px solid rgba(var(--color-accent-rgb), 0.09);
     border-radius: 50%;
-    box-shadow: 0 0 0 26px rgba(214, 173, 99, 0.025), 0 0 0 54px rgba(214, 173, 99, 0.018);
+    box-shadow: 0 0 0 26px rgba(var(--color-accent-rgb), 0.025), 0 0 0 54px rgba(var(--color-accent-rgb), 0.018);
     content: "";
     pointer-events: none;
 }
@@ -172,7 +172,7 @@
 
 .portal-card:hover {
     transform: translateY(-5px);
-    border-color: rgba(214, 173, 99, 0.45);
+    border-color: rgba(var(--color-accent-rgb), 0.45);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.31);
 }
 
@@ -188,14 +188,14 @@
     height: 52px;
     flex: 0 0 auto;
     place-items: center;
-    border: 1px solid rgba(214, 173, 99, 0.25);
-    border-radius: 15px;
-    color: #d6ad63;
-    background: rgba(214, 173, 99, 0.09);
+    border: 1px solid rgba(var(--color-accent-rgb), 0.25);
+    border-radius: var(--radius-card);
+    color: var(--color-accent);
+    background: rgba(var(--color-accent-rgb), 0.09);
 }
 
 .portal-card-eyebrow {
-    color: #d6ad63;
+    color: var(--color-accent);
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 2px;
@@ -205,7 +205,7 @@
     max-width: 370px;
     margin-top: 27px;
     color: #f3f1e9;
-    font-family: "Playfair Display", serif;
+    font-family: var(--font-display);
     font-size: clamp(23px, 2.5vw, 30px);
     font-weight: 500;
     line-height: 1.25;
@@ -214,7 +214,7 @@
 .portal-card-description {
     max-width: 400px;
     min-height: 54px;
-    margin-top: 12px;
+    margin-top: var(--space-md);
     color: #adb7ae;
     font-size: 13px;
     line-height: 1.75;
@@ -227,9 +227,9 @@
     justify-content: center;
     gap: 10px;
     margin-top: 25px;
-    border: 1px solid #d6ad63;
-    border-radius: 9px;
-    color: #172019;
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-control);
+    color: var(--color-text-inverse);
     background: linear-gradient(135deg, #e1c17f, #c99d54);
     font-size: 13px;
     font-weight: 700;
@@ -278,10 +278,10 @@
 .therapist-discovery {
     display: flex;
     align-items: center;
-    gap: 20px;
-    margin-top: 24px;
+    gap: var(--space-xl);
+    margin-top: var(--space-2xl);
     padding: 22px 26px;
-    border: 1px solid rgba(214, 173, 99, 0.25);
+    border: 1px solid rgba(var(--color-accent-rgb), 0.25);
     border-radius: 16px;
     background: linear-gradient(110deg, rgba(33, 47, 36, 0.9), rgba(29, 35, 29, 0.72));
 }
@@ -292,10 +292,10 @@
     height: 48px;
     flex: 0 0 auto;
     place-items: center;
-    border: 1px solid rgba(214, 173, 99, 0.3);
+    border: 1px solid rgba(var(--color-accent-rgb), 0.3);
     border-radius: 14px;
-    color: #d6ad63;
-    background: rgba(214, 173, 99, 0.09);
+    color: var(--color-accent);
+    background: rgba(var(--color-accent-rgb), 0.09);
 }
 
 .discovery-copy {
@@ -305,7 +305,7 @@
 .discovery-copy h2 {
     margin-top: 5px;
     color: #f3f1e9;
-    font-family: "Playfair Display", serif;
+    font-family: var(--font-display);
     font-size: 22px;
     font-weight: 500;
 }
@@ -325,8 +325,8 @@
     justify-content: center;
     gap: 9px;
     padding: 0 16px;
-    border: 1px solid rgba(214, 173, 99, 0.7);
-    border-radius: 9px;
+    border: 1px solid rgba(var(--color-accent-rgb), 0.7);
+    border-radius: var(--radius-control);
     color: #e7c783;
     font-size: 12px;
     font-weight: 700;
@@ -335,22 +335,22 @@
 }
 
 .discovery-button:hover {
-    color: #172019;
-    background: #d6ad63;
+    color: var(--color-text-inverse);
+    background: var(--color-accent);
 }
 
 .portal-privacy {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-sm);
     margin-top: 29px;
     color: #87958a;
     font-size: 11px;
 }
 
 .portal-privacy svg {
-    color: #d6ad63;
+    color: var(--color-accent);
 }
 
 .portal-footer {
@@ -379,7 +379,7 @@
 
     .portal-cards {
         grid-template-columns: 1fr;
-        gap: 16px;
+        gap: var(--space-lg);
     }
 
     .portal-card {
@@ -393,7 +393,7 @@
     .therapist-discovery {
         align-items: flex-start;
         flex-wrap: wrap;
-        padding: 20px;
+        padding: var(--space-xl);
     }
 
     .discovery-copy {

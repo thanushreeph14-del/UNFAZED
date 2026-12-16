@@ -11,6 +11,11 @@ const {
 const {
     notifyPaymentCaptured
 } = require("../services/notificationService");
+const {
+    SUBSCRIPTION_EVENTS,
+    processSubscriptionWebhook,
+    getSafeRazorpayErrorDetails
+} = require("../services/razorpaySubscriptionService");
 
 const REFUND_EVENTS = new Set([
     "refund.created",
@@ -24,6 +29,14 @@ const REFUND_STATUS_PRIORITY = {
     failed: 2,
     processed: 3
 };
+
+function getSubscriptionReference(subscriptionId) {
+    if (typeof subscriptionId !== "string" || !subscriptionId) return null;
+    return crypto.createHash("sha256")
+        .update(subscriptionId)
+        .digest("hex")
+        .slice(0, 12);
+}
 
 function getProviderDate(timestamp, fallback) {
     const seconds = Number(timestamp);
@@ -241,6 +254,7 @@ async function handleRefundWebhook(req, res, eventName) {
             );
             if (refundState.amountRefunded >= totalAmountPaise) {
                 purchase.status = "refunded";
+                purchase.remainingSessions = 0;
             }
 
             await purchase.save({ session });
@@ -364,6 +378,8 @@ const verifyWebhookSignature = (
 // ==========================================
 
 const handleRazorpayWebhook = async (req, res) => {
+    let eventName = null;
+    let subscriptionId = null;
     try {
         const webhookSecret =
             process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -401,6 +417,69 @@ const handleRazorpayWebhook = async (req, res) => {
         }
 
         const event = req.body?.event;
+        eventName = typeof event === "string" ? event : null;
+
+        const paymentEntity = req.body?.payload?.payment?.entity;
+        const subscriptionEntity = req.body?.payload?.subscription?.entity;
+        subscriptionId =
+            subscriptionEntity?.id ||
+            paymentEntity?.subscription_id ||
+            null;
+        if (
+            typeof event === "string" &&
+            event.startsWith("subscription.") ||
+            (
+                ["payment.authorized", "payment.captured", "payment.failed"].includes(event) &&
+                (
+                    paymentEntity?.subscription_id ||
+                    typeof subscriptionEntity?.id === "string"
+                )
+            )
+        ) {
+            const subscriptionRef = getSubscriptionReference(subscriptionId);
+            console.info("Razorpay subscription webhook received:", {
+                event: eventName,
+                subscriptionRef
+            });
+            const result = await processSubscriptionWebhook(
+                event,
+                req.body,
+                req.headers?.["x-razorpay-event-id"]
+            );
+            console.info("Razorpay subscription webhook result:", {
+                event: eventName,
+                subscriptionRef,
+                processingResult: result.status,
+                databaseUpdate: result.status === "processed"
+                    ? "saved"
+                    : "not_required",
+                subscriptionStatus: result.subscription?.status || null
+            });
+            if (
+                [
+                    "invalid_event_id",
+                    "missing_subscription",
+                    "subscription_mismatch",
+                    "payment_mismatch",
+                    "ownership_mismatch",
+                    "unsupported_provider_status"
+                ].includes(result.status)
+            ) {
+                return res.status(400).json({
+                    message: "Subscription event details are invalid"
+                });
+            }
+            if (result.status === "unknown_subscription") {
+                return res.status(500).json({
+                    message: "Subscription record is not available yet; retry delivery."
+                });
+            }
+            return res.status(200).json({
+                message: result.status === "duplicate"
+                    ? "Duplicate subscription event acknowledged"
+                    : "Subscription event processed"
+            });
+        }
 
         if (REFUND_EVENTS.has(event)) {
             return await handleRefundWebhook(req, res, event);
@@ -411,9 +490,37 @@ const handleRazorpayWebhook = async (req, res) => {
         // ======================================
 
         if (event === "payment.failed") {
-            console.log(
-                "Razorpay payment failure event received"
-            );
+            const payment = req.body?.payload?.payment?.entity;
+            if (
+                payment &&
+                typeof payment.order_id === "string" &&
+                typeof payment.id === "string"
+            ) {
+                await ClientPackagePurchase.findOneAndUpdate(
+                    {
+                        paymentOrderId: payment.order_id,
+                        status: "pending"
+                    },
+                    {
+                        $set: {
+                            status: "failed",
+                            paymentFailure: {
+                                paymentId: payment.id,
+                                code: String(payment.error_code || "").slice(0, 100),
+                                description: String(
+                                    payment.error_description ||
+                                    payment.error_reason ||
+                                    "Payment failed"
+                                ).slice(0, 500),
+                                occurredAt: getProviderDate(
+                                    payment.created_at,
+                                    new Date()
+                                )
+                            }
+                        }
+                    }
+                );
+            }
 
             return res.status(200).json({
                 message: "Payment failure event acknowledged"
@@ -515,7 +622,7 @@ const handleRazorpayWebhook = async (req, res) => {
             });
         }
 
-        if (purchase.status !== "pending") {
+        if (!["pending", "failed"].includes(purchase.status)) {
             return res.status(200).json({
                 message: "Purchase is not pending"
             });
@@ -607,7 +714,7 @@ const handleRazorpayWebhook = async (req, res) => {
             await ClientPackagePurchase.findOneAndUpdate(
                 {
                     _id: purchase._id,
-                    status: "pending",
+                    status: { $in: ["pending", "failed"] },
                     paymentOrderId: orderId
                 },
                 {
@@ -623,7 +730,7 @@ const handleRazorpayWebhook = async (req, res) => {
                     }
                 },
                 {
-                    new: true
+                    returnDocument: "after"
                 }
             );
 
@@ -674,8 +781,9 @@ const handleRazorpayWebhook = async (req, res) => {
 
     } catch (error) {
         console.error("Razorpay webhook processing failed:", {
-            name: error.name,
-            code: error.code || "UNKNOWN"
+            event: eventName,
+            subscriptionRef: getSubscriptionReference(subscriptionId),
+            ...getSafeRazorpayErrorDetails(error)
         });
 
         return res.status(500).json({
@@ -692,5 +800,6 @@ const handleRazorpayWebhook = async (req, res) => {
 module.exports = {
     handleRazorpayWebhook,
     handleRefundWebhook,
+    verifyWebhookSignature,
     REFUND_EVENTS
 };

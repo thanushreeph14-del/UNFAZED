@@ -9,7 +9,7 @@
     padding: 45px 20px;
     position: relative;
     overflow: hidden;
-    font-family: "DM Sans", sans-serif;
+    font-family: var(--font-body);
     box-sizing: border-box;
 }
 
@@ -37,7 +37,7 @@
 .decoration-two {
     width: 350px;
     height: 350px;
-    background: rgba(214, 173, 99, 0.09);
+    background: rgba(var(--color-accent-rgb), 0.09);
     bottom: -130px;
     right: -100px;
 }
@@ -49,7 +49,7 @@
     z-index: 2;
     padding: 48px 48px 35px;
     background: rgba(25, 38, 29, 0.96);
-    border: 1px solid rgba(214, 173, 99, 0.2);
+    border: 1px solid rgba(var(--color-accent-rgb), 0.2);
     border-radius: 22px;
     box-shadow: 0 25px 80px rgba(0, 0, 0, 0.4);
 }
@@ -60,8 +60,8 @@
     justify-content: center;
     flex-wrap: wrap;
     gap: 9px;
-    color: #d6ad63;
-    font-family: "Playfair Display", serif;
+    color: var(--color-accent);
+    font-family: var(--font-display);
     font-size: 29px;
     font-weight: 700;
     letter-spacing: 3px;
@@ -75,7 +75,7 @@
 .client-login-brand small {
     flex-basis: 100%;
     text-align: center;
-    font-family: "DM Sans", sans-serif;
+    font-family: var(--font-body);
     font-size: 9px;
     letter-spacing: 3px;
     color: #9ca99e;
@@ -100,14 +100,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #d6ad63;
-    background: rgba(214, 173, 99, 0.1);
-    border: 1px solid rgba(214, 173, 99, 0.25);
+    color: var(--color-accent);
+    background: rgba(var(--color-accent-rgb), 0.1);
+    border: 1px solid rgba(var(--color-accent-rgb), 0.25);
     border-radius: 17px;
 }
 
 .client-login-eyebrow {
-    color: #d6ad63;
+    color: var(--color-accent);
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 2.5px;
@@ -116,7 +116,7 @@
 
 .client-login-heading h1 {
     color: #f4f1e9;
-    font-family: "Playfair Display", serif;
+    font-family: var(--font-display);
     font-size: 31px;
     font-weight: 600;
     margin: 0 0 12px;
@@ -151,7 +151,7 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-md);
     padding: 0 15px;
     background: #111b14;
     border: 1px solid #39483b;
@@ -161,8 +161,8 @@
 }
 
 .client-login-input-wrapper:focus-within {
-    border-color: #d6ad63;
-    box-shadow: 0 0 0 3px rgba(214, 173, 99, 0.1);
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.1);
 }
 
 .client-login-input-wrapper input {
@@ -193,14 +193,14 @@
 }
 
 .client-login-eye:hover {
-    color: #d6ad63;
+    color: var(--color-accent);
 }
 
 .client-login-error {
     background: rgba(190, 65, 65, 0.12);
     border: 1px solid rgba(220, 95, 95, 0.3);
-    border-radius: 9px;
-    padding: 12px;
+    border-radius: var(--radius-control);
+    padding: var(--space-md);
     color: #ffaaaa;
     font-size: 12px;
     line-height: 1.6;
@@ -214,7 +214,7 @@
 }
 
 .client-login-forgot a {
-    color: #d6ad63;
+    color: var(--color-accent);
     font-weight: 600;
     text-decoration: none;
 }
@@ -229,8 +229,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    margin-top: 8px;
+    gap: var(--space-md);
+    margin-top: var(--space-sm);
     border: none;
     border-radius: 10px;
     background: linear-gradient(135deg, #e1bd79, #c69a4f);
@@ -256,7 +256,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-sm);
     margin-top: 25px;
     color: #9ba99c;
     font-size: 11px;
@@ -272,7 +272,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid rgba(var(--color-white-rgb), 0.08);
     margin-top: 27px;
     padding-top: 22px;
     font-size: 12px;
@@ -280,7 +280,7 @@
 }
 
 .client-login-footer a {
-    color: #d6ad63;
+    color: var(--color-accent);
     font-weight: 700;
     text-decoration: none;
 }

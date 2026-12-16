@@ -1,6 +1,7 @@
 
 import API_URL from "./api";
 import { setAccessToken } from "./authSession";
+import { parseJsonResponse } from "./responseParser";
 
 // Register a new therapist
 export const registerTherapist = async (therapistData) => {
@@ -13,10 +14,9 @@ export const registerTherapist = async (therapistData) => {
         body: JSON.stringify(therapistData)
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || "Registration failed");
+    const data = await parseJsonResponse(response, "Registration failed");
+    if (typeof data.token !== "string" || !data.token) {
+        throw new Error("Therapist registration response was incomplete.");
     }
 
     setAccessToken("therapist", data.token, data.expiresIn);
@@ -34,10 +34,15 @@ export const loginTherapist = async (loginData) => {
         body: JSON.stringify(loginData)
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || "Login failed");
+    const data = await parseJsonResponse(response, "Login failed");
+    if (
+        typeof data.token !== "string" ||
+        !data.token ||
+        !data.therapist ||
+        typeof data.therapist !== "object" ||
+        Array.isArray(data.therapist)
+    ) {
+        throw new Error("Therapist login response was incomplete.");
     }
 
     setAccessToken("therapist", data.token, data.expiresIn);

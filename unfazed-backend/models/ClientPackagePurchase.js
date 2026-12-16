@@ -162,6 +162,25 @@ const clientPackagePurchaseSchema = new mongoose.Schema(
             default: null
         },
 
+        paymentFailure: {
+            paymentId: {
+                type: String,
+                default: ""
+            },
+            code: {
+                type: String,
+                default: ""
+            },
+            description: {
+                type: String,
+                default: ""
+            },
+            occurredAt: {
+                type: Date,
+                default: null
+            }
+        },
+
         amountRefunded: {
             type: Number,
             default: 0,

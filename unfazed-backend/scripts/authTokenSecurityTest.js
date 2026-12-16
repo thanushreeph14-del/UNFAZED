@@ -55,6 +55,10 @@ const {
     getAuthConfiguration,
     setSessionCookies
 } = require("../services/authSessionService");
+const emailService = require("../services/emailService");
+const originalSendLoginNotificationEmail =
+    emailService.sendLoginNotificationEmail;
+emailService.sendLoginNotificationEmail = async () => ({ status: "sent" });
 
 const app = express();
 app.use(cors({
@@ -140,6 +144,8 @@ after(async () => {
     }
     await mongoose.disconnect();
     if (replicaSet) await replicaSet.stop();
+    emailService.sendLoginNotificationEmail =
+        originalSendLoginNotificationEmail;
     for (const key of environmentKeys) {
         if (previousEnvironment[key] === undefined) delete process.env[key];
         else process.env[key] = previousEnvironment[key];
@@ -326,6 +332,62 @@ test("therapist registration and login issue short-lived access JWTs and HttpOnl
             .status,
         200
     );
+});
+
+test("therapist registration omits unset Razorpay IDs and permits multiple accounts", async () => {
+    const registrations = await Promise.all(
+        [
+            ["first", "First"],
+            ["second", "Second"]
+        ].map(([suffix, name]) =>
+            post("/api/auth/register", {
+                name: `Synthetic ${name} Therapist`,
+                email: `new-${suffix}-${new mongoose.Types.ObjectId()}@example.test`,
+                password: "synthetic-registration-password"
+            })
+        )
+    );
+
+    assert.deepEqual(
+        registrations.map((registration) => registration.status),
+        [201, 201]
+    );
+
+    for (const registration of registrations) {
+        const subscription = await mongoose.connection.db
+            .collection("subscriptions")
+            .findOne({
+                therapist: new mongoose.Types.ObjectId(
+                    registration.body.therapist.id
+                )
+            });
+        assert.ok(subscription);
+        assert.equal(
+            Object.prototype.hasOwnProperty.call(
+                subscription,
+                "razorpaySubscriptionId"
+            ),
+            false
+        );
+    }
+
+    const razorpayIndex = (await Subscription.collection.indexes()).find(
+        (index) => index.name === "razorpaySubscriptionId_1"
+    );
+    assert.equal(razorpayIndex.unique, true);
+    assert.equal(razorpayIndex.sparse, true);
+});
+
+test("duplicate therapist email registration returns a clear message", async () => {
+    const duplicate = await post("/api/auth/register", {
+        name: "Another Synthetic Therapist",
+        email: therapistFixture.email,
+        password: "synthetic-registration-password"
+    });
+
+    assert.equal(duplicate.status, 409);
+    assert.match(duplicate.body.message, /email is already registered/i);
+    assert.match(duplicate.body.message, /log in|different email/i);
 });
 
 test("client registration and login preserve client identity and issue a separate client session", async () => {

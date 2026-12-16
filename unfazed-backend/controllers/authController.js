@@ -9,6 +9,12 @@ const {
     revokeRefreshToken,
     createLoginSession
 } = require("../services/authSessionService");
+const {
+    notifySuccessfulLogin
+} = require("../services/loginNotificationService");
+
+const DUPLICATE_THERAPIST_EMAIL_MESSAGE =
+    "An account with this email is already registered. Please log in or use a different email.";
 
 // REGISTER THERAPIST
 const registerTherapist = async (req, res) => {
@@ -35,7 +41,7 @@ const registerTherapist = async (req, res) => {
 
         if (existingTherapist) {
             return res.status(409).json({
-                message: "Unable to register with the provided details"
+                message: DUPLICATE_THERAPIST_EMAIL_MESSAGE
             });
         }
 
@@ -96,6 +102,12 @@ const registerTherapist = async (req, res) => {
             code: error.code || "UNKNOWN"
         });
 
+        if (error.code === 11000 && error.keyPattern?.email === 1) {
+            return res.status(409).json({
+                message: DUPLICATE_THERAPIST_EMAIL_MESSAGE
+            });
+        }
+
         if (error.code === 11000) {
             return res.status(409).json({
                 message: "Unable to register with the provided details"
@@ -152,6 +164,14 @@ const loginTherapist = async (req, res) => {
         const access = await createLoginSession(res, {
             role: "therapist",
             accountId: therapist._id
+        });
+        void notifySuccessfulLogin({
+            email: therapist.email,
+            name: therapist.name,
+            role: "therapist",
+            loginAt: new Date(),
+            userAgent: req.get?.("user-agent") ||
+                req.headers?.["user-agent"]
         });
 
         return res.status(200).json({

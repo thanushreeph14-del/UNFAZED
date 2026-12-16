@@ -11,6 +11,8 @@ const {
 const { validateRuntimeEnvironment } = require("./config/validateEnvironment");
 const { getTrustedProxyAddresses } = require("./config/proxyTrust");
 const { initializeRateLimiters } = require("./middleware/rateLimiters");
+const emailService = require("./services/emailService");
+const googleOAuthRoutes = require("./routes/googleOAuthRoutes");
 
 dotenv.config();
 validateRuntimeEnvironment();
@@ -106,6 +108,7 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/client-auth", clientAuthRoutes);
+app.use("/api/email/google", googleOAuthRoutes);
 
 // ==========================================
 // THERAPIST ROUTES
@@ -183,6 +186,33 @@ initializeRateLimiters()
             console.log(
                 `UNFAZED Server running on port ${PORT}`
             );
+            emailService.verifyEmailConnection().then((result) => {
+                if (result.status === "verified") {
+                    console.log(
+                        "Email provider authentication verified (not a delivery test):",
+                        { provider: result.provider }
+                    );
+                } else if (result.status === "ready_to_send") {
+                    console.log(
+                        "Email provider is configured; authentication is checked when sending.",
+                        { provider: result.provider }
+                    );
+                } else if (result.status === "not_configured") {
+                    console.warn(
+                        "No email provider is configured; password reset emails are unavailable."
+                    );
+                } else {
+                    console.error(
+                        "Email provider is unavailable; password reset emails may fail.",
+                        { provider: result.provider || "unknown" }
+                    );
+                }
+            }).catch((error) => {
+                console.error("Email provider startup check failed:", {
+                    name: error.name,
+                    code: error.code || "UNKNOWN"
+                });
+            });
             if (process.env.DISABLE_SESSION_REMINDER_SCHEDULER !== "true") {
                 startSessionReminderScheduler();
             }

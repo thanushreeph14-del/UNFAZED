@@ -72,6 +72,9 @@ const ClientMessages = lazy(() => import("./pages/ClientMessages"));
 const TherapistNotifications = lazy(() => import("./pages/TherapistNotifications"));
 const TherapistNotificationSettings = lazy(() => import("./pages/TherapistNotificationSettings"));
 const ClientNotifications = lazy(() => import("./pages/ClientNotifications"));
+const ClientPortalLayout = lazy(() =>
+    import("./components/ClientPortalLayout")
+);
 
 const CLIENT_PORTAL_PATHS = new Set([
     "/client-dashboard",
@@ -208,6 +211,14 @@ function ClientProtectedRoute({ children }) {
     );
 }
 
+function ClientPortalRoute({ children }) {
+    return (
+        <ClientProtectedRoute>
+            <ClientPortalLayout>{children}</ClientPortalLayout>
+        </ClientProtectedRoute>
+    );
+}
+
 // ==========================================
 // HOME REDIRECT
 // ==========================================
@@ -299,9 +310,9 @@ function App() {
                 <Route
                     path="/client-dashboard"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientDashboard />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 
@@ -309,9 +320,9 @@ function App() {
                 <Route
                     path="/client-appointments"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientAppointments />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 
@@ -319,9 +330,9 @@ function App() {
                 <Route
                     path="/client-intake"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientIntakeView />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 
@@ -329,9 +340,9 @@ function App() {
                 <Route
                     path="/client-consent"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientConsent />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 
@@ -339,36 +350,36 @@ function App() {
                 <Route
                     path="/client-packages"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientPackages />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 
                 <Route
                     path="/client-notes"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientNotes />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 
                 <Route
                     path="/client-messages"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientMessages />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 
                 <Route
                     path="/client-notifications"
                     element={
-                        <ClientProtectedRoute>
+                        <ClientPortalRoute>
                             <ClientNotifications />
-                        </ClientProtectedRoute>
+                        </ClientPortalRoute>
                     }
                 />
 

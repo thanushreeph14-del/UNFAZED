@@ -16,7 +16,6 @@ import {
     CreditCard,
     TrendingUp,
     Receipt,
-    StickyNote,
     Bell
 } from "lucide-react";
 
@@ -142,11 +141,6 @@ function Dashboard() {
                     <Link to="/enquiries" className="nav-item">
                         <Mail size={18} />
                         Enquiries
-                    </Link>
-
-                    <Link to="/clients" className="nav-item">
-                        <StickyNote size={18} />
-                        Clinical Notes
                     </Link>
 
                     <Link to="/packages" className="nav-item">

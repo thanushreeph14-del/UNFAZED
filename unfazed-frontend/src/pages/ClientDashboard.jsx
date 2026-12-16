@@ -1,13 +1,10 @@
 
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 
 import {
     UserRound,
-    CalendarDays,
-    ClipboardList,
     ShieldCheck,
-    LogOut,
     Heart,
     Mail,
     Phone,
@@ -17,25 +14,21 @@ import {
     CheckCircle2,
     Clock,
     AlertCircle,
-    FileText,
-    MessageCircle,
-    Bell,
     ArrowLeft
 } from "lucide-react";
 
 import { getClientProfile } from "../services/clientPortalService";
-import NotificationBell from "../components/NotificationBell";
 
 import {
     getMyPackagePurchases
 } from "../services/clientPackagePurchaseService";
-import { logoutSession } from "../services/authSession";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
 function ClientDashboard() {
     const navigate = useNavigate();
+    const { hash } = useLocation();
 
     const [client, setClient] = useState(null);
     const [purchases, setPurchases] = useState([]);
@@ -47,6 +40,14 @@ function ClientDashboard() {
     const [purchaseError, setPurchaseError] = useState("");
 
     useDocumentTitle(client?.name);
+
+    useEffect(() => {
+        if (loading || !hash) return;
+        document.getElementById(hash.slice(1))?.scrollIntoView?.({
+            behavior: "smooth",
+            block: "start"
+        });
+    }, [hash, loading]);
 
     useEffect(() => {
         const loadDashboard = async () => {
@@ -91,22 +92,6 @@ function ClientDashboard() {
         loadDashboard();
     }, []);
 
-    const handleLogout = async () => {
-        localStorage.removeItem("unfazedClient");
-        let logoutNotice;
-        try {
-            await logoutSession("client");
-        } catch {
-            logoutNotice =
-                "The server could not confirm logout. Retry when your connection is restored.";
-        } finally {
-            navigate("/", {
-                replace: true,
-                state: logoutNotice ? { logoutNotice } : undefined
-            });
-        }
-    };
-
     const formatDate = (date) => {
         if (!date) return "Not available";
 
@@ -138,6 +123,13 @@ function ClientDashboard() {
 
         return "active";
     };
+    const activePurchases = purchases.filter(
+        (purchase) => getPackageStatus(purchase) === "active"
+    );
+    const remainingSessions = activePurchases.reduce(
+        (total, purchase) => total + Number(purchase.remainingSessions || 0),
+        0
+    );
 
     if (loading) {
         return (
@@ -165,27 +157,7 @@ function ClientDashboard() {
 
     return (
         <div className="client-dashboard-page">
-
-            <header className="client-dashboard-header">
-                <div className="client-dashboard-logo">
-                    UNFAZED
-                </div>
-
-                <div className="client-header-actions">
-                    <NotificationBell role="client" />
-                    <button
-                        className="client-logout-button"
-                        onClick={handleLogout}
-                    >
-                        <LogOut size={18} />
-                        Logout
-                    </button>
-                </div>
-            </header>
-
             <main className="client-dashboard-content">
-
-                {/* WELCOME */}
                 <section className="client-welcome-section">
                     <div>
                         <span className="client-dashboard-eyebrow">
@@ -207,8 +179,56 @@ function ClientDashboard() {
                     </div>
                 </section>
 
-                {/* PERSONAL INFORMATION */}
-                <section className="client-dashboard-card">
+                <section
+                    className="client-dashboard-summary"
+                    aria-label="Account overview"
+                >
+                    <article className="client-dashboard-summary-card">
+                        <span className="client-dashboard-summary-icon">
+                            <UserRound size={20} />
+                        </span>
+                        <div className="client-dashboard-summary-copy">
+                            <span>MY THERAPIST</span>
+                            <strong>{client.therapist?.name || "Not available"}</strong>
+                        </div>
+                    </article>
+                    <article className="client-dashboard-summary-card">
+                        <span className="client-dashboard-summary-icon">
+                            <Package size={20} />
+                        </span>
+                        <div className="client-dashboard-summary-copy">
+                            <span>PURCHASED PACKAGES</span>
+                            <strong>
+                                {purchaseLoading
+                                    ? "Loading"
+                                    : purchaseError
+                                        ? "Unavailable"
+                                        : purchases.length}
+                            </strong>
+                        </div>
+                    </article>
+                    <article className="client-dashboard-summary-card">
+                        <span className="client-dashboard-summary-icon">
+                            <CheckCircle2 size={20} />
+                        </span>
+                        <div className="client-dashboard-summary-copy">
+                            <span>SESSIONS REMAINING</span>
+                            <strong>
+                                {purchaseLoading
+                                    ? "Loading"
+                                    : purchaseError
+                                        ? "Unavailable"
+                                        : remainingSessions}
+                            </strong>
+                        </div>
+                    </article>
+                </section>
+
+                <section
+                    id="profile"
+                    className="client-dashboard-card"
+                    tabIndex={-1}
+                >
                     <h2>My Personal Information</h2>
 
                     <div className="client-detail-item">
@@ -246,135 +266,11 @@ function ClientDashboard() {
                     </div>
                 </section>
 
-                {/* DASHBOARD NAVIGATION */}
-                <section className="client-dashboard-grid">
-
-                    <Link
-                        to="/client-appointments"
-                        className="client-dashboard-card client-dashboard-link"
-                    >
-                        <div className="client-dashboard-card-icon">
-                            <CalendarDays size={23} />
-                        </div>
-
-                        <h2>My Appointments</h2>
-
-                        <p>
-                            View your scheduled therapy sessions
-                            and appointment details.
-                        </p>
-
-                        <span className="client-card-status">
-                            View Appointments <ArrowRight size={15} />
-                        </span>
-                    </Link>
-
-                    <Link
-                        to="/client-intake"
-                        className="client-dashboard-card client-dashboard-link"
-                    >
-                        <div className="client-dashboard-card-icon">
-                            <ClipboardList size={23} />
-                        </div>
-
-                        <h2>My Intake Form</h2>
-
-                        <p>
-                            View your intake information, therapy goals
-                            and emergency contact details.
-                        </p>
-
-                        <span className="client-card-status">
-                            View Intake Form <ArrowRight size={15} />
-                        </span>
-                    </Link>
-
-                    <Link
-                        to="/client-consent"
-                        className="client-dashboard-card client-dashboard-link"
-                    >
-                        <div className="client-dashboard-card-icon">
-                            <ShieldCheck size={23} />
-                        </div>
-
-                        <h2>Consent & Privacy</h2>
-
-                        <p>
-                            Review your privacy information,
-                            manage consent and view consent history.
-                        </p>
-
-                        <span className="client-card-status">
-                            Manage Consent <ArrowRight size={15} />
-                        </span>
-                    </Link>
-
-                    <Link
-                        to="/client-packages"
-                        className="client-dashboard-card client-dashboard-link"
-                    >
-                        <div className="client-dashboard-card-icon">
-                            <Package size={23} />
-                        </div>
-
-                        <h2>Therapy Packages</h2>
-
-                        <p>
-                            Explore available therapy packages,
-                            session details and package pricing.
-                        </p>
-
-                        <span className="client-card-status">
-                            View Packages <ArrowRight size={15} />
-                        </span>
-                    </Link>
-
-                    <Link
-                        to="/client-notes"
-                        className="client-dashboard-card client-dashboard-link"
-                    >
-                        <div className="client-dashboard-card-icon">
-                            <FileText size={23} />
-                        </div>
-                        <h2>Shared Clinical Notes</h2>
-                        <p>Review clinical notes your therapist has chosen to share with you.</p>
-                        <span className="client-card-status">
-                            View Shared Notes <ArrowRight size={15} />
-                        </span>
-                    </Link>
-
-                    <Link
-                        to="/client-messages"
-                        className="client-dashboard-card client-dashboard-link"
-                    >
-                        <div className="client-dashboard-card-icon">
-                            <MessageCircle size={23} />
-                        </div>
-                        <h2>Messages</h2>
-                        <p>Send a private message to your therapist.</p>
-                        <span className="client-card-status">
-                            Open Messages <ArrowRight size={15} />
-                        </span>
-                    </Link>
-
-                    <Link
-                        to="/client-notifications"
-                        className="client-dashboard-card client-dashboard-link"
-                    >
-                        <div className="client-dashboard-card-icon">
-                            <Bell size={23} />
-                        </div>
-                        <h2>Notifications</h2>
-                        <p>View messages and important practice updates.</p>
-                        <span className="client-card-status">
-                            View Notifications <ArrowRight size={15} />
-                        </span>
-                    </Link>
-
-                </section>
-
-                {/* PURCHASE HISTORY */}
-                <section className="client-dashboard-card client-purchase-history">
+                <section
+                    id="purchases"
+                    className="client-dashboard-card client-purchase-history"
+                    tabIndex={-1}
+                >
 
                     <div className="client-purchase-heading">
                         <div>

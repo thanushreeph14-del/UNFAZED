@@ -22,6 +22,11 @@ function resolveEffectiveTier(subscription, now = new Date()) {
     if (
         subscription.status === "expired" ||
         subscription.status === "cancelled" ||
+        subscription.status === "pending" ||
+        subscription.status === "halted" ||
+        subscription.status === "paused" ||
+        subscription.status === "completed" ||
+        !["active", "trial"].includes(subscription.status) ||
         (subscription.endDate && new Date(subscription.endDate) <= now) ||
         (subscription.status === "trial" &&
             (!subscription.trialEndDate ||
@@ -151,7 +156,7 @@ async function reserveActiveClientSlot(therapistId) {
         const reserved = await Subscription.findOneAndUpdate(
             query,
             { $inc: { activeClientCount: 1 } },
-            { new: true }
+            { returnDocument: "after" }
         ).lean();
         if (reserved) return true;
     }

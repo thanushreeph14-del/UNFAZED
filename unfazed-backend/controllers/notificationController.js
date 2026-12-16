@@ -276,7 +276,7 @@ async function updateNotificationSettings(req, res) {
         const therapist = await Therapist.findByIdAndUpdate(
             req.therapistId,
             { $set: updates },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
         if (!therapist) {
             return res.status(404).json({ message: "Therapist not found" });

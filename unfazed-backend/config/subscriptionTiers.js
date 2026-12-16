@@ -1,3 +1,4 @@
+
 const FEATURE_DEFINITIONS = {
     "dashboard.basic": {
         label: "Basic dashboard",
@@ -51,6 +52,12 @@ const TIERS = {
         name: "Free",
         description: "Essential tools for starting a practice",
         limits: { activeClients: 5 },
+        billing: {
+            amount: 0,
+            amountInPaise: 0,
+            currency: "INR",
+            cycle: "none"
+        },
         inherits: [],
         features: [
             "dashboard.basic",
@@ -61,11 +68,18 @@ const TIERS = {
             "analytics.basic"
         ]
     },
+
     professional: {
         id: "professional",
         name: "Professional",
         description: "More capacity and advanced practice tools",
         limits: { activeClients: 50 },
+        billing: {
+            amount: 499,
+            amountInPaise: 49900,
+            currency: "INR",
+            cycle: "monthly"
+        },
         inherits: ["free"],
         features: [
             "notes.template.SOAP",
@@ -74,11 +88,18 @@ const TIERS = {
             "clients.enhanced"
         ]
     },
+
     premium: {
         id: "premium",
         name: "Premium",
         description: "Unlimited active clients and premium capabilities",
         limits: { activeClients: null },
+        billing: {
+            amount: 999,
+            amountInPaise: 99900,
+            currency: "INR",
+            cycle: "monthly"
+        },
         inherits: ["professional"],
         features: ["analytics.premium"]
     }
@@ -86,13 +107,17 @@ const TIERS = {
 
 function getTierFeatureKeys(tierId, visited = new Set()) {
     const tier = TIERS[tierId];
+
     if (
         !Object.prototype.hasOwnProperty.call(TIERS, tierId) ||
         !tier ||
         visited.has(tierId)
-    ) return [];
+    ) {
+        return [];
+    }
 
     visited.add(tierId);
+
     return [
         ...new Set([
             ...tier.inherits.flatMap((parentId) =>
@@ -115,6 +140,7 @@ function getPublicTiers() {
         name: tier.name,
         description: tier.description,
         limits: tier.limits,
+        billing: tier.billing,
         features: getTierFeatureKeys(tier.id).map((key) => ({
             key,
             ...FEATURE_DEFINITIONS[key]

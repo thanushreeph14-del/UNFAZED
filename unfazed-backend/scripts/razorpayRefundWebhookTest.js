@@ -3,6 +3,10 @@ const crypto = require("node:crypto");
 const { after, before, beforeEach, test } = require("node:test");
 const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
+const originalKeyId = process.env.RAZORPAY_KEY_ID;
+const originalKeySecret = process.env.RAZORPAY_KEY_SECRET;
+process.env.RAZORPAY_KEY_ID = "rzp_test_synthetic";
+process.env.RAZORPAY_KEY_SECRET = "synthetic-payment-secret";
 const Client = require("../models/Client");
 const ClientPackagePurchase = require("../models/ClientPackagePurchase");
 const Invoice = require("../models/Invoice");
@@ -28,6 +32,16 @@ before(async () => {
 });
 
 after(async () => {
+    if (originalKeyId === undefined) {
+        delete process.env.RAZORPAY_KEY_ID;
+    } else {
+        process.env.RAZORPAY_KEY_ID = originalKeyId;
+    }
+    if (originalKeySecret === undefined) {
+        delete process.env.RAZORPAY_KEY_SECRET;
+    } else {
+        process.env.RAZORPAY_KEY_SECRET = originalKeySecret;
+    }
     if (originalWebhookSecret === undefined) {
         delete process.env.RAZORPAY_WEBHOOK_SECRET;
     } else {
@@ -164,6 +178,7 @@ test("full refund updates purchase and invoice atomically", async () => {
     assert.equal(updatedPurchase.status, "refunded");
     assert.equal(updatedPurchase.amountRefunded, 10000);
     assert.equal(updatedPurchase.refundStatus, "refunded");
+    assert.equal(updatedPurchase.remainingSessions, 0);
     assert.equal(updatedPurchase.refunds[0].status, "processed");
     assert.equal(invoice.paymentStatus, "refunded");
     assert.equal(invoice.refundedAmount, 100);

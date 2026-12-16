@@ -51,7 +51,12 @@ after(() => {
 
 function clearProviderEnvironment() {
     for (const key of Object.keys(process.env)) {
-        if (key.startsWith("SMTP_") || key.startsWith("WHATSAPP_")) {
+        if (
+            key.startsWith("SMTP_") ||
+            key === "EMAIL_FROM" ||
+            key === "RESEND_API_KEY" ||
+            key.startsWith("WHATSAPP_")
+        ) {
             delete process.env[key];
         }
     }
@@ -66,7 +71,7 @@ test("email service reports incomplete SMTP configuration without sending", asyn
         }),
         {
             status: "not_configured",
-            error: "SMTP configuration is incomplete."
+            error: "Email provider configuration is incomplete."
         }
     );
 });
@@ -76,9 +81,10 @@ test("email service validates configuration and records provider failures", asyn
     Object.assign(process.env, {
         SMTP_HOST: "smtp.example.test",
         SMTP_PORT: "587",
+        SMTP_SECURE: "false",
         SMTP_USER: "synthetic-user",
-        SMTP_PASSWORD: "synthetic-password",
-        SMTP_FROM: "UNFAZED <appointments@example.test>"
+        SMTP_PASS: "synthetic-password",
+        EMAIL_FROM: "UNFAZED <appointments@example.test>"
     });
     assert.equal(emailService.isConfigured(), true);
 
@@ -108,9 +114,10 @@ test("email service only reports acceptance after the SMTP server confirms it", 
     Object.assign(process.env, {
         SMTP_HOST: "smtp.example.test",
         SMTP_PORT: "587",
+        SMTP_SECURE: "false",
         SMTP_USER: "synthetic-user",
-        SMTP_PASSWORD: "synthetic-password",
-        SMTP_FROM: "UNFAZED <appointments@example.test>"
+        SMTP_PASS: "synthetic-password",
+        EMAIL_FROM: "UNFAZED <appointments@example.test>"
     });
     nodemailer.createTransport = () => ({
         sendMail: async () => ({

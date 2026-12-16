@@ -1,4 +1,5 @@
 import API_URL from "./api";
+import { parseJsonResponse } from "./responseParser";
 
 const authPath = (role) => role === "client"
     ? "/client-auth"
@@ -14,11 +15,7 @@ async function postPasswordRecovery(role, endpoint, payload) {
             body: JSON.stringify(payload)
         }
     );
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw new Error(data.message || "Unable to process the request.");
-    }
-    return data;
+    return parseJsonResponse(response, "Unable to process the request.");
 }
 
 export function requestPasswordReset(role, email) {

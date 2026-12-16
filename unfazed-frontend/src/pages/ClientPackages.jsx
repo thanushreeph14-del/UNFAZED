@@ -47,8 +47,6 @@ function ClientPackages() {
     const [success, setSuccess] = useState("");
     const [purchasingPackageId, setPurchasingPackageId] = useState(null);
 
-    const razorpayKeyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
-
     // FETCH AVAILABLE PACKAGES
     useEffect(() => {
         const fetchPackages = async () => {
@@ -84,12 +82,6 @@ function ClientPackages() {
         try {
             setError("");
             setSuccess("");
-
-            if (!razorpayKeyId) {
-                throw new Error(
-                    "Razorpay Key ID is missing. Please check your frontend .env file."
-                );
-            }
 
             setPurchasingPackageId(selectedPackage._id);
 
@@ -140,8 +132,8 @@ function ClientPackages() {
 
             const order = orderData.order;
 
-            if (!order?.id) {
-                throw new Error("Razorpay order ID was not returned");
+            if (!order?.id || !order?.keyId) {
+                throw new Error("Razorpay order configuration was not returned");
             }
 
             // STEP 4: GET SAVED CLIENT DETAILS
@@ -175,7 +167,7 @@ function ClientPackages() {
 
             // STEP 5: OPEN RAZORPAY CHECKOUT
             const options = {
-                key: razorpayKeyId,
+                key: order.keyId,
                 amount: order.amount,
                 currency: order.currency,
                 name: "UNFAZED",
@@ -395,7 +387,7 @@ function ClientPackages() {
 
                             <div className="client-package-note">
                                 <p>
-                                    Secure payment powered by Razorpay.
+                                    Secure payment powered by Razorpay. Payment is collected by UNFAZED's merchant account; therapist bank settlement is not automated here.
                                 </p>
                             </div>
 

@@ -1,5 +1,6 @@
 import { io } from "socket.io-client";
 import { API_BASE_URL } from "../config/api";
+import { parseJsonResponse } from "./responseParser";
 
 const roles = ["therapist", "client"];
 const tokens = { therapist: null, client: null };
@@ -115,8 +116,11 @@ async function requestCsrfToken(role) {
             credentials: "include"
         }
     );
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || typeof data.csrfToken !== "string") {
+    const data = await parseJsonResponse(
+        response,
+        "Unable to verify session."
+    );
+    if (typeof data.csrfToken !== "string") {
         const error = new Error(data.message || "Unable to verify session.");
         error.status = response.status;
         throw error;
@@ -236,14 +240,29 @@ export async function refreshSession(role) {
             throw new Error("Unable to reach the authentication service.");
         }
 
-        const data = await response.json().catch(() => ({}));
+        let data;
+        try {
+            data = await parseJsonResponse(
+                response,
+                "Session expired. Please sign in again."
+            );
+        } catch (error) {
+            if (
+                generations[role] !== requestGeneration ||
+                isLogoutRequested(role)
+            ) {
+                throw new Error("Authentication state changed during refresh.");
+            }
+            if ([401, 403].includes(error.status)) clearAccessToken(role);
+            throw error;
+        }
         if (
             generations[role] !== requestGeneration ||
             isLogoutRequested(role)
         ) {
             throw new Error("Authentication state changed during refresh.");
         }
-        if (!response.ok || typeof data.token !== "string") {
+        if (typeof data.token !== "string" || !data.token) {
             if ([401, 403].includes(response.status)) clearAccessToken(role);
             throw new Error(
                 data.message || "Session expired. Please sign in again."
@@ -394,10 +413,9 @@ export function logoutSession(role) {
                     headers: { "X-CSRF-Token": csrfToken }
                 }
             );
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(data.message || "Unable to log out");
-            }
+            await parseJsonResponse(response, "Unable to log out", {
+                allowEmpty: true
+            });
         } finally {
             clearAccessToken(role);
         }
@@ -424,11 +442,12 @@ export async function logoutAllSessions(role) {
                 }
             }
         );
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            throw new Error(data.message || "Unable to log out on all devices");
-        }
-        return data;
+        const data = await parseJsonResponse(
+            response,
+            "Unable to log out on all devices",
+            { allowEmpty: true }
+        );
+        return data || {};
     } finally {
         beginLocalLogout(role);
     }

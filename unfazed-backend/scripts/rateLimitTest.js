@@ -408,7 +408,7 @@ test("valid therapist/client registration, login, and enquiry flows still succee
         password: "synthetic-password"
     });
     assert.equal(duplicateTherapist.status, 409);
-    assert.doesNotMatch(duplicateTherapist.body.message, /email|already registered/i);
+    assert.match(duplicateTherapist.body.message, /email is already registered/i);
 
     state.therapistLoginFound = true;
     state.therapistPasswordMatches = true;

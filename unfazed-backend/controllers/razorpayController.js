@@ -35,7 +35,7 @@ const createRazorpayOrder = async (req, res) => {
             client: req.clientId,
             clientAccount: req.clientAccountId,
             therapist: req.therapistId,
-            status: "pending"
+            status: { $in: ["pending", "failed"] }
         });
 
         if (!purchase) {
@@ -56,9 +56,7 @@ const createRazorpayOrder = async (req, res) => {
             });
         }
 
-        const amountInPaise = Math.round(
-            Number(purchase.packageSnapshot.price) * 100
-        );
+        const amountInPaise = Math.round(Number(selectedPackage.price) * 100);
 
         if (
             !Number.isSafeInteger(amountInPaise) ||
@@ -69,30 +67,49 @@ const createRazorpayOrder = async (req, res) => {
             });
         }
 
-        // Reuse an existing pending Razorpay order if possible
+        // Reuse the immutable purchase quote when an order already exists.
         if (purchase.paymentOrderId) {
             try {
                 const existingOrder = await razorpay.orders.fetch(
                     purchase.paymentOrderId
                 );
+                const quotedAmount = Math.round(
+                    Number(purchase.packageSnapshot.price) * 100
+                );
 
                 if (
-                    existingOrder.status === "created" &&
-                    existingOrder.amount === amountInPaise &&
+                    ["created", "attempted"].includes(existingOrder.status) &&
+                    existingOrder.amount === quotedAmount &&
                     existingOrder.currency === "INR"
                 ) {
+                    if (purchase.status === "failed") {
+                        purchase.status = "pending";
+                        await purchase.save();
+                    }
                     return res.status(200).json({
                         message: "Existing payment order retrieved",
                         order: {
                             id: existingOrder.id,
                             amount: existingOrder.amount,
-                            currency: existingOrder.currency
+                            currency: existingOrder.currency,
+                            keyId: process.env.RAZORPAY_KEY_ID
                         }
                     });
                 }
+                if (existingOrder.status === "paid") {
+                    return res.status(409).json({
+                        message: "This Razorpay order is paid and is being confirmed. Refresh purchase history before retrying."
+                    });
+                }
+                if (["created", "attempted"].includes(existingOrder.status)) {
+                    return res.status(409).json({
+                        message: "The existing Razorpay order does not match the saved purchase price. Please contact support before retrying."
+                    });
+                }
             } catch (error) {
-                console.log(
-                    "Existing Razorpay order could not be reused"
+                console.warn(
+                    "Existing Razorpay order could not be reused:",
+                    { name: error.name, code: error.code || "UNKNOWN" }
                 );
             }
         }
@@ -108,17 +125,19 @@ const createRazorpayOrder = async (req, res) => {
             }
         });
 
-        purchase.paymentOrderId = order.id;
-        purchase.currency = "INR";
-
-        await purchase.save();
+        await refreshPendingPurchaseSnapshot(
+            purchase,
+            selectedPackage,
+            order.id
+        );
 
         return res.status(201).json({
             message: "Payment order created successfully",
             order: {
                 id: order.id,
                 amount: order.amount,
-                currency: order.currency
+                currency: order.currency,
+                keyId: process.env.RAZORPAY_KEY_ID
             }
         });
 
@@ -130,6 +149,26 @@ const createRazorpayOrder = async (req, res) => {
         });
     }
 };
+
+async function refreshPendingPurchaseSnapshot(
+    purchase,
+    selectedPackage,
+    orderId
+) {
+    purchase.packageSnapshot = {
+        name: selectedPackage.name,
+        description: selectedPackage.description,
+        price: selectedPackage.price,
+        sessions: selectedPackage.sessions,
+        validityDays: selectedPackage.validityDays
+    };
+    purchase.totalSessions = selectedPackage.sessions;
+    purchase.remainingSessions = 0;
+    purchase.paymentOrderId = orderId;
+    purchase.currency = "INR";
+    purchase.status = "pending";
+    return purchase.save();
+}
 
 
 // ==========================================
@@ -197,7 +236,7 @@ const verifyRazorpayPayment = async (req, res) => {
         }
 
         if (
-            purchase.status !== "pending" ||
+            !["pending", "failed"].includes(purchase.status) ||
             purchase.paymentOrderId !== razorpay_order_id
         ) {
             return res.status(400).json({
@@ -317,7 +356,7 @@ const verifyRazorpayPayment = async (req, res) => {
             await ClientPackagePurchase.findOneAndUpdate(
                 {
                     _id: purchase._id,
-                    status: "pending",
+                    status: { $in: ["pending", "failed"] },
                     paymentOrderId: razorpay_order_id
                 },
                 {
@@ -333,7 +372,7 @@ const verifyRazorpayPayment = async (req, res) => {
                     }
                 },
                 {
-                    new: true
+                    returnDocument: "after"
                 }
             );
 

@@ -168,7 +168,7 @@ const saveClientIntake = async (req, res) => {
                 $set: intakeData
             },
             {
-                new: true,
+                returnDocument: "after",
                 upsert: true,
                 runValidators: true,
                 setDefaultsOnInsert: true

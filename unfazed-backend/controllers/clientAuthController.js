@@ -14,6 +14,9 @@ const {
     revokeRefreshToken,
     createLoginSession
 } = require("../services/authSessionService");
+const {
+    notifySuccessfulLogin
+} = require("../services/loginNotificationService");
 
 // CLIENT REGISTRATION
 const registerClient = async (req, res) => {
@@ -163,6 +166,13 @@ const loginClient = async (req, res) => {
             accountId: account._id,
             clientId: account.client,
             therapistId: account.therapist
+        });
+        void notifySuccessfulLogin({
+            email: account.email,
+            role: "client",
+            loginAt: new Date(),
+            userAgent: req.get?.("user-agent") ||
+                req.headers?.["user-agent"]
         });
 
         res.status(200).json({

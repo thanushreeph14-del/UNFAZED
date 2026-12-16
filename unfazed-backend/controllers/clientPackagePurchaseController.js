@@ -42,12 +42,19 @@ const createPackagePurchase = async (req, res) => {
             });
         }
 
-        const purchase = await ClientPackagePurchase.create({
+        const existingPurchase = await ClientPackagePurchase.findOne({
             client: req.clientId,
             clientAccount: req.clientAccountId,
             therapist: req.therapistId,
             package: selectedPackage._id,
+            status: { $in: ["pending", "failed"] }
+        }).sort({ createdAt: -1 });
 
+        const purchase = existingPurchase || await ClientPackagePurchase.create({
+            client: req.clientId,
+            clientAccount: req.clientAccountId,
+            therapist: req.therapistId,
+            package: selectedPackage._id,
             packageSnapshot: {
                 name: selectedPackage.name,
                 description: selectedPackage.description,
@@ -55,12 +62,15 @@ const createPackagePurchase = async (req, res) => {
                 sessions: selectedPackage.sessions,
                 validityDays: selectedPackage.validityDays
             },
-
             totalSessions: selectedPackage.sessions,
-            remainingSessions: selectedPackage.sessions,
+            remainingSessions: 0,
             status: "pending",
             currency: "INR"
         });
+        if (existingPurchase && existingPurchase.remainingSessions !== 0) {
+            existingPurchase.remainingSessions = 0;
+            await existingPurchase.save();
+        }
 
         return res.status(201).json({
             message: "Package purchase request created successfully",

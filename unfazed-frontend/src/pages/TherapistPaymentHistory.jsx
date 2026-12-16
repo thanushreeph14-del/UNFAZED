@@ -151,9 +151,9 @@ function TherapistPaymentHistory() {
     const totalRevenue = purchases
         .filter(item => item.status === "paid")
         .reduce((total, item) => {
-            return total + (
-                Number(item.packageSnapshot?.price) || 0
-            );
+            const gross = Number(item.packageSnapshot?.price) || 0;
+            const refunded = (Number(item.amountRefunded) || 0) / 100;
+            return total + Math.max(0, gross - refunded);
         }, 0);
 
     const getStatusIcon = (status) => {
